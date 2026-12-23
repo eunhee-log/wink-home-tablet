@@ -362,10 +362,16 @@ function renderHome() {
   }).join('');
 
   const age = curAge();
-  const shelf = STORIES[age].map(st => `<button class="bk-cover" data-act="open-story" data-age="${age}" data-id="${st.id}" aria-label="${st.title} 그림책 읽기">
-      <span class="bk-art">${sceneSVG(BOOK_SCENES[st.id] && BOOK_SCENES[st.id][0])}</span>
+  const shelf = STORIES[age].map(st => {
+    const art = BOOK_ART[st.id];
+    const cover = art
+      ? `<img class="bk-img" src="${art}" alt="" loading="lazy" decoding="async">`
+      : sceneSVG(BOOK_SCENES[st.id] && BOOK_SCENES[st.id][0]);
+    return `<button class="bk-cover" data-act="open-story" data-age="${age}" data-id="${st.id}" aria-label="${st.title} 그림책 읽기">
+      <span class="bk-art">${cover}</span>
       <span class="bk-meta"><b>${st.title}</b><span>${st.emoji} ${st.text.length}쪽 · 한 문장씩 따라 읽기</span></span>
-    </button>`).join('');
+    </button>`;
+  }).join('');
   const thinkDefs = [
     { kind: 'sudoku', e: '🔢', title: '4×4 스도쿠', sub: '그림으로 빈칸 채우기' },
     { kind: 'go', e: '⚫', title: '미니 바둑', sub: '따먹기 · AI · 2인 대결' },
@@ -1147,9 +1153,12 @@ function storyHTML() {
   const s = session; const bk = readerBook(s); const n = bk.pages.length; const pg = bk.pages[s.page] || bk.pages[0];
   const last = s.page >= n - 1;
   const sents = splitSentences(pg.text);
+  const bookArt = !pg.img && !bk.custom ? BOOK_ART[bk.id] : null;
   const visual = pg.img
     ? `<img class="rd-img" src="${pg.img}" alt="그림책 삽화">`
-    : sceneSVG(pg.scene || (s.mybook ? myStoryScene(s.mybook.sel, s.page) : null));
+    : bookArt
+      ? `<img class="rd-img rd-img3d" src="${bookArt}" alt="${esc(bk.title)} 그림책 삽화">`
+      : sceneSVG(pg.scene || (s.mybook ? myStoryScene(s.mybook.sel, s.page) : null));
   const saved = s.mybook && getMyBooks(s.child).some(b => b.id === s.mybook.id);
   let finish = '';
   if (last) {

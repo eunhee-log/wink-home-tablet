@@ -738,6 +738,19 @@ const BOOK_SCENES = {
   ],
 };
 
+/* 3D 파스텔 그림책 삽화 — 9편 대표 장면 (960×540 webp, 글자 0자) */
+const BOOK_ART = {
+  's5-1': 'assets/story3d/s5-1.webp',
+  's5-2': 'assets/story3d/s5-2.webp',
+  's5-3': 'assets/story3d/s5-3.webp',
+  's6-1': 'assets/story3d/s6-1.webp',
+  's6-2': 'assets/story3d/s6-2.webp',
+  's6-3': 'assets/story3d/s6-3.webp',
+  's7-1': 'assets/story3d/s7-1.webp',
+  's7-2': 'assets/story3d/s7-2.webp',
+  's7-3': 'assets/story3d/s7-3.webp',
+};
+
 /* ============================================================
    원어민 영어 — 듣기 & 따라 하기
    ============================================================ */
