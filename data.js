@@ -558,3 +558,321 @@ function getWrongQuestion(item) {
   if (hit) return hit;
   return null;
 }
+
+
+/* ============================================================
+   v3 — 읽어 주는 그림책 삽화 시스템
+   장면 = { theme, label, actors:[[이모지,x,y,크기]...], decor:[...], extra:'<svg…>' }
+   ============================================================ */
+const SCENE_THEMES = {
+  day:     { top:'#E8F2FF', bot:'#F8FBFF', ground:'#CDE7C1', ground2:'#B9DDAE', orb:'#FFD966', ink:'#111827' },
+  sunset:  { top:'#FFE6C7', bot:'#FFF7EC', ground:'#E8D0A4', ground2:'#DCC08D', orb:'#FFB05C', ink:'#111827' },
+  morning: { top:'#E3F0FF', bot:'#FFF6E6', ground:'#CFE6C4', ground2:'#BADDAE', orb:'#FFCB66', ink:'#111827' },
+  night:   { top:'#1E2A46', bot:'#34426E', ground:'#232E4E', ground2:'#1B2440', orb:'#F5F2DF', ink:'#E5E7EB' },
+  rain:    { top:'#D6DFEA', bot:'#EDF2F7', ground:'#B9CDC1', ground2:'#A5BFB0', orb:'#C7D2DF', ink:'#111827' },
+  snow:    { top:'#D9E9FA', bot:'#F8FCFF', ground:'#FFFFFF', ground2:'#E3EEF9', orb:'#F0F4F8', ink:'#111827' },
+  forest:  { top:'#E2F4E6', bot:'#F5FBF2', ground:'#BCE1AA', ground2:'#A6D592', orb:'#FFD966', ink:'#111827' },
+  sea:     { top:'#D6EFFF', bot:'#F3FBFF', ground:'#B6E2F5', ground2:'#9BD5EF', orb:'#FFD966', ink:'#111827' },
+  cloud:   { top:'#DCE9FF', bot:'#FFFFFF', ground:'#F4F8FF', ground2:'#E5EEFF', orb:'#FFE08A', ink:'#111827' },
+  bakery:  { top:'#FFEED6', bot:'#FFFAF2', ground:'#F1D8B2', ground2:'#E8C797', orb:'#FFC66D', ink:'#111827' },
+  indoor:  { top:'#FFF6E6', bot:'#FFFCF6', ground:'#EEDFC9', ground2:'#E4D0B4', orb:'#FFE08A', ink:'#111827' },
+  autumn:  { top:'#FCE8CF', bot:'#FFF8F0', ground:'#E8C89A', ground2:'#DAB278', orb:'#FFC46B', ink:'#111827' },
+  library: { top:'#EEEAFF', bot:'#FAF8FF', ground:'#D6CDF1', ground2:'#C4BAE6', orb:'#FFE08A', ink:'#111827' },
+};
+const SCENE_STARS = [[90,60,7],[180,110,5],[300,50,6],[400,120,4],[520,70,7],[620,40,5],[700,130,4],[760,70,6],[250,150,4],[470,170,4]];
+function sceneStars(ink) {
+  return SCENE_STARS.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#FDE68A" opacity=".9"/>`).join('');
+}
+function sceneClouds() {
+  return `<g fill="#FFFFFF" opacity=".92"><ellipse cx="150" cy="90" rx="70" ry="26"/><ellipse cx="205" cy="76" rx="48" ry="24"/><ellipse cx="100" cy="78" rx="40" ry="20"/></g>
+    <g fill="#FFFFFF" opacity=".75"><ellipse cx="600" cy="140" rx="58" ry="20"/><ellipse cx="648" cy="130" rx="40" ry="18"/></g>`;
+}
+function sceneRainDrops() {
+  let s = '<g stroke="#93A7BD" stroke-width="5" stroke-linecap="round" opacity=".75">';
+  for (let i = 0; i < 22; i++) { const x = 40 + (i * 137) % 740, y = 30 + (i * 71) % 220; s += `<line x1="${x}" y1="${y}" x2="${x - 10}" y2="${y + 26}"/>`; }
+  return s + '</g>';
+}
+function scenePoly(x, y, w, color) { return `<g fill="${color}"><circle cx="${x}" cy="${y}" r="${w}" /><circle cx="${x + w * 0.9}" cy="${y - w * 0.25}" r="${w * 0.8}" /><circle cx="${x + w * 1.7}" cy="${y}" r="${w * 0.7}" /><rect x="${x - w}" y="${y}" width="${w * 3.4}" height="${w * 0.6}" rx="${w * 0.2}"/></g>`; }
+function umbrellaG(x, y, w, color = '#FACC15') {
+  const h = w * 0.52;
+  return `<g><path d="M${x - w} ${y} Q${x} ${y - h * 1.5} ${x + w} ${y} Q${x + w * 0.66} ${y - h * 0.22} ${x + w * 0.33} ${y} Q${x} ${y - h * 0.22} ${x - w * 0.33} ${y} Q${x - w * 0.66} ${y - h * 0.22} ${x - w} ${y} Z" fill="${color}" stroke="#B45309" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M${x} ${y} Q${x} ${y + h * 0.5} ${x} ${y + h * 1.5}" stroke="#78350F" stroke-width="7" stroke-linecap="round" fill="none"/>
+    <path d="M${x} ${y + h * 1.5} q0 18 -16 18" stroke="#78350F" stroke-width="7" stroke-linecap="round" fill="none"/></g>`;
+}
+function clockG(cx, cy, r, h, m, ink = '#111827') {
+  const ha = ((h % 12) + m / 60) * 30 * Math.PI / 180, ma = m * 6 * Math.PI / 180;
+  return `<g><circle cx="${cx}" cy="${cy}" r="${r}" fill="#FFFFFF" stroke="${ink}" stroke-width="6"/><circle cx="${cx}" cy="${cy}" r="${r * 0.8}" fill="none" stroke="#E6E8EC" stroke-width="2"/>
+    ${[0, 1, 2, 3].map(i => { const a = i * Math.PI / 2; return `<circle cx="${cx + Math.sin(a) * r * 0.68}" cy="${cy - Math.cos(a) * r * 0.68}" r="3.5" fill="${ink}"/>`; }).join('')}
+    <line x1="${cx}" y1="${cy}" x2="${cx + Math.sin(ha) * r * 0.46}" y2="${cy - Math.cos(ha) * r * 0.46}" stroke="${ink}" stroke-width="6" stroke-linecap="round"/>
+    <line x1="${cx}" y1="${cy}" x2="${cx + Math.sin(ma) * r * 0.64}" y2="${cy - Math.cos(ma) * r * 0.64}" stroke="#1D4ED8" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="${cx}" cy="${cy}" r="5" fill="${ink}"/></g>`;
+}
+function flamesG(cx, cy, n, gap = 46) {
+  let s = '';
+  const x0 = cx - ((n - 1) * gap) / 2;
+  for (let i = 0; i < n; i++) {
+    const x = x0 + i * gap;
+    s += `<rect x="${x - 5}" y="${cy}" width="10" height="34" rx="3" fill="${i % 2 ? '#93C5FD' : '#FCA5A5'}"/>`;
+    s += `<ellipse cx="${x}" cy="${cy - 10}" rx="8" ry="13" fill="#F59E0B"/><ellipse cx="${x}" cy="${cy - 6}" rx="4" ry="7" fill="#FDE68A"/>`;
+  }
+  return `<g>${s}</g>`;
+}
+function numBubble(x, y, n, color = '#1D4ED8') {
+  return `<g><circle cx="${x}" cy="${y}" r="24" fill="#FFFFFF" stroke="${color}" stroke-width="3"/><text x="${x}" y="${y + 9}" text-anchor="middle" font-size="26" font-weight="800" fill="${color}" font-family="Pretendard,sans-serif">${n}</text></g>`;
+}
+function shelfG(x, y, w, h, gapAt = -1) {
+  const cols = 9, cw = (w - 24) / cols; let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="#FFFFFF" stroke="#C7BCE8" stroke-width="3"/>`;
+  const rows = 3, rh = (h - 16) / rows;
+  for (let r = 0; r < rows; r++) {
+    const by = y + 12 + r * rh;
+    for (let c = 0; c < cols; c++) {
+      if (r === 0 && gapAt >= 0 && c === gapAt) continue;
+      const bh = rh * (0.62 + ((c * 7 + r * 3) % 5) * 0.06), bw = cw * 0.72;
+      const col = ['#93C5FD', '#FCA5A5', '#FCD34D', '#86EFAC', '#C4B5FD', '#FDBA74'][(c + r * 2) % 6];
+      s += `<rect x="${(x + 12 + c * cw + cw * 0.14).toFixed(1)}" y="${(by + rh - bh - 8).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${col}"/>`;
+    }
+    if (r === 0 && gapAt >= 0) s += `<rect x="${(x + 12 + gapAt * cw + 2).toFixed(1)}" y="${(by + 4).toFixed(1)}" width="${(cw - 4).toFixed(1)}" height="${(rh - 16).toFixed(1)}" rx="5" fill="none" stroke="#6D28D9" stroke-width="3" stroke-dasharray="6 5"/>`;
+    s += `<rect x="${x + 6}" y="${by + rh - 8}" width="${w - 12}" height="6" rx="3" fill="#DDD6FE"/>`;
+  }
+  return s;
+}
+function moonG(x, y, r) {
+  return `<g><circle cx="${x}" cy="${y}" r="${(r * 1.28).toFixed(1)}" fill="#FDE68A" opacity=".22"/><circle cx="${x}" cy="${y}" r="${r}" fill="#FEF3C7" stroke="#FCD34D" stroke-width="4"/><circle cx="${(x - r * 0.3).toFixed(1)}" cy="${(y - r * 0.2).toFixed(1)}" r="${(r * 0.16).toFixed(1)}" fill="#FDE68A"/><circle cx="${(x + r * 0.28).toFixed(1)}" cy="${(y + r * 0.22).toFixed(1)}" r="${(r * 0.12).toFixed(1)}" fill="#FDE68A"/><circle cx="${(x + r * 0.05).toFixed(1)}" cy="${(y - r * 0.42).toFixed(1)}" r="${(r * 0.08).toFixed(1)}" fill="#FDE68A"/></g>`;
+}
+function sceneSVG(spec) {
+  if (!spec) return '';
+  const t = SCENE_THEMES[spec.theme] || SCENE_THEMES.day;
+  const gid = uid('scg');
+  const orb = spec.orb || [t.orb, 668, 96, 46];
+  const dark = spec.theme === 'night';
+  let s = `<svg class="sc-svg" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${(spec.label || '이야기 그림').replace(/"/g, '')}">`;
+  s += `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${t.top}"/><stop offset="1" stop-color="${t.bot}"/></linearGradient></defs>`;
+  s += `<rect width="800" height="450" fill="url(#${gid})"/>`;
+  if (dark) s += sceneStars();
+  if (spec.theme === 'day' || spec.theme === 'morning' || spec.theme === 'forest' || spec.theme === 'sea' || spec.theme === 'cloud' || spec.theme === 'bakery') s += sceneClouds();
+  if (spec.theme === 'rain') s += `<g fill="#B8C4D4"><ellipse cx="150" cy="86" rx="84" ry="30"/><ellipse cx="215" cy="68" rx="54" ry="26"/><ellipse cx="88" cy="72" rx="46" ry="22"/></g><g fill="#C6D0DD" opacity=".8"><ellipse cx="610" cy="110" rx="70" ry="24"/><ellipse cx="668" cy="98" rx="44" ry="20"/></g>` + sceneRainDrops();
+  if (spec.theme === 'snow') { for (let i = 0; i < 26; i++) { const x = 30 + (i * 173) % 750, y = 24 + (i * 97) % 250; s += `<circle cx="${x}" cy="${y}" r="${3 + (i % 3)}" fill="#FFFFFF" opacity=".95"/>`; } }
+  if (spec.theme === 'autumn') { for (let i = 0; i < 10; i++) { const x = 60 + (i * 163) % 700, y = 40 + (i * 59) % 200; s += `<ellipse cx="${x}" cy="${y}" rx="10" ry="6" fill="${['#FCA5A5', '#FDBA74', '#FCD34D'][i % 3]}" transform="rotate(${i * 33} ${x} ${y})" opacity=".85"/>`; } }
+  if (orb && spec.theme !== 'rain') {
+    const [oc, ox, oy, orr] = orb;
+    s += `<circle cx="${ox}" cy="${oy}" r="${orr * 1.55}" fill="${oc}" opacity=".18"/><circle cx="${ox}" cy="${oy}" r="${orr}" fill="${oc}"/>`;
+    if (spec.theme === 'day' || spec.theme === 'morning') s += `<g stroke="${oc}" stroke-width="7" stroke-linecap="round" opacity=".8">${[0, 45, 90, 135, 180, 225, 270, 315].map(a => { const r1 = Math.PI * a / 180; return `<line x1="${ox + Math.cos(r1) * (orr + 12)}" y1="${oy + Math.sin(r1) * (orr + 12)}" x2="${ox + Math.cos(r1) * (orr + 28)}" y2="${oy + Math.sin(r1) * (orr + 28)}"/>`; }).join('')}</g>`;
+  }
+  // 바닥 언덕
+  s += `<path d="M0 360 Q200 315 400 352 T800 338 L800 450 L0 450 Z" fill="${t.ground2}" opacity=".9"/>`;
+  s += `<path d="M0 392 Q220 356 440 390 T800 384 L800 450 L0 450 Z" fill="${t.ground}"/>`;
+  if (spec.extra) s += spec.extra;
+  (spec.decor || []).forEach(d => {
+    const [e, x, y, sz] = d;
+    s += `<text x="${x}" y="${y}" font-size="${sz}" text-anchor="middle" dominant-baseline="auto">${e}</text>`;
+  });
+  (spec.actors || []).forEach(a => {
+    const [e, x, y, sz] = a;
+    s += `<ellipse cx="${x}" cy="${y + sz * 0.04}" rx="${sz * 0.34}" ry="${sz * 0.06}" fill="#111827" opacity=".08"/>`;
+    s += `<text x="${x}" y="${y}" font-size="${sz}" text-anchor="middle">${e}</text>`;
+  });
+  return s + '</svg>';
+}
+
+function acornsRow(x0, y0, cols, rows, gap, sz) {
+  const out = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) out.push(['🌰', x0 + c * gap, y0 + r * gap, sz]);
+  return out;
+}
+
+/* 장면 데이터 — 기존 9편 스토리 × 4쪽 */
+const BOOK_SCENES = {
+  's5-1': [
+    { theme: 'day', label: '토끼가 당근 밭에 갔어요', actors: [['🐰', 400, 350, 190]], decor: [['🥕', 150, 395, 74], ['🥕', 232, 402, 62], ['🥕', 588, 398, 72], ['🥕', 662, 390, 60], ['🌼', 104, 424, 40], ['🌼', 706, 422, 40]] },
+    { theme: 'day', label: '당근을 하나, 둘, 셋 셌어요', actors: [['🐰', 240, 360, 190]], decor: [['🥕', 470, 360, 100], ['🥕', 580, 360, 100], ['🥕', 690, 360, 100]], extra: numBubble(470, 200, 1) + numBubble(580, 200, 2) + numBubble(690, 200, 3) },
+    { theme: 'day', label: '다람쥐에게 두 개를 나눠 줬어요', actors: [['🐰', 210, 360, 190], ['🐿️', 590, 360, 150]], decor: [['🥕', 370, 356, 78], ['🥕', 450, 356, 78]] },
+    { theme: 'day', label: '둘은 웃으며 함께 먹었어요', actors: [['🐰', 270, 362, 190], ['🐿️', 540, 362, 150]], decor: [['🥕', 405, 392, 64], ['💛', 402, 150, 56]] },
+  ],
+  's5-2': [
+    { theme: 'rain', label: '하늘이 어두워지고 비가 내렸어요', extra: `<ellipse cx="400" cy="410" rx="120" ry="16" fill="#9FC3D8" opacity=".55"/><ellipse cx="580" cy="420" rx="70" ry="10" fill="#9FC3D8" opacity=".45"/>` },
+    { theme: 'rain', label: '민지는 노란 우산을 챙겼어요', actors: [['👧', 400, 368, 190]], decor: [], extra: umbrellaG(400, 205, 180) },
+    { theme: 'rain', label: '길에서 우산 없는 친구를 만났어요', actors: [['👧', 250, 372, 180], ['😟', 590, 372, 150]], decor: [['💧', 590, 200, 52], ['💧', 640, 250, 40]], extra: umbrellaG(250, 215, 160) },
+    { theme: 'rain', label: '민지는 친구와 우산을 함께 썼어요', actors: [['👧', 320, 378, 180], ['🧒', 500, 378, 170]], decor: [['💛', 410, 130, 48]], extra: umbrellaG(410, 200, 230) },
+  ],
+  's5-3': [
+    { theme: 'night', label: '밤이 되었어요', actors: [], extra: `<path d="M0 400 L120 330 L220 392 L330 344 L470 398 L600 350 L720 396 L800 356 L800 450 L0 450 Z" fill="#1B2440"/>` },
+    { theme: 'night', label: '하늘에 둥근 달이 떴어요', actors: [], decor: [['✨', 250, 170, 44], ['✨', 560, 210, 40]], extra: moonG(400, 240, 104) },
+    { theme: 'night', label: '별들이 반짝반짝 달 옆에 모였어요', actors: [], decor: [['⭐', 250, 240, 62], ['⭐', 330, 330, 46], ['⭐', 190, 340, 44], ['✨', 630, 190, 46], ['⭐', 640, 320, 40]], extra: moonG(500, 250, 96) },
+    { theme: 'night', label: '아기는 창문 너머로 달님에게 인사를 했어요', actors: [['👶', 320, 372, 170]], decor: [['👋', 420, 250, 52]], extra: `<rect x="470" y="120" width="290" height="260" rx="18" fill="none" stroke="#E5E7EB" stroke-width="10" opacity=".8"/><line x1="615" y1="120" x2="615" y2="380" stroke="#E5E7EB" stroke-width="8" opacity=".8"/><line x1="470" y1="250" x2="760" y2="250" stroke="#E5E7EB" stroke-width="8" opacity=".8"/>` + moonG(620, 180, 56) },
+  ],
+  's6-1': [
+    { theme: 'day', label: '민우는 운동장에서 작은 씨앗을 주웠어요', actors: [['👦', 300, 362, 190]], decor: [['⚽', 600, 404, 70], ['🌰', 440, 412, 46]] },
+    { theme: 'day', label: '씨앗을 화분에 심고 매일 물을 줬어요', actors: [['👦', 260, 362, 190], ['🪴', 570, 372, 170]], decor: [['💧', 470, 230, 52], ['💧', 505, 292, 42]] },
+    { theme: 'day', label: '일주일 뒤, 새싹이 쏙 올라왔어요', actors: [['🪴', 400, 360, 230]], decor: [['✨', 280, 210, 52], ['✨', 530, 232, 46]] },
+    { theme: 'morning', label: '민우는 새싹에게 매일 아침 인사를 했어요', actors: [['👦', 280, 368, 190], ['🪴', 570, 372, 170]], decor: [['👋', 380, 250, 50]] },
+  ],
+  's6-2': [
+    { theme: 'indoor', label: '고양이 모모는 자는 것을 좋아했어요', actors: [['🐱', 400, 350, 190]], decor: [['💤', 560, 190, 66]], extra: `<ellipse cx="400" cy="392" rx="170" ry="34" fill="#E6D3B8"/><ellipse cx="400" cy="386" rx="150" ry="28" fill="#F5EBDD"/>` },
+    { theme: 'day', label: '어느 날 해가 벌써 높이 떴어요', actors: [], decor: [], extra: `<circle cx="400" cy="190" r="120" fill="#FFD966"/><g stroke="#FFD966" stroke-width="10" stroke-linecap="round">${[0, 45, 90, 135, 180, 225, 270, 315].map(a => { const r1 = Math.PI * a / 180; return `<line x1="${400 + Math.cos(r1) * 140}" y1="${190 + Math.sin(r1) * 140}" x2="${400 + Math.cos(r1) * 172}" y2="${190 + Math.sin(r1) * 172}"/>`; }).join('')}</g>` },
+    { theme: 'indoor', label: '모모는 놀라서 벌떡 일어났어요', actors: [['🐱', 350, 356, 200]], decor: [['❗', 560, 240, 90], ['💨', 190, 300, 70]] },
+    { theme: 'indoor', label: '그런데 시계를 보니 아직 아침 여덟 시였어요', actors: [['🐱', 280, 366, 180]], decor: [], extra: clockG(590, 250, 96, 8, 0) },
+  ],
+  's6-3': [
+    { theme: 'indoor', label: '지우의 생일이었어요', actors: [['🎂', 400, 362, 200]], decor: [['🎈', 190, 300, 84], ['🎈', 610, 290, 84], ['🎉', 640, 170, 62]], extra: `<g>${[0, 1, 2, 3, 4, 5].map(i => `<polygon points="${90 + i * 110},30 ${150 + i * 110},30 ${120 + i * 110},74" fill="${['#93C5FD', '#FCA5A5', '#FCD34D', '#86EFAC', '#C4B5FD', '#FDBA74'][i]}"/>`).join('')}</g><line x1="60" y1="30" x2="740" y2="30" stroke="#94A3B8" stroke-width="4"/>` },
+    { theme: 'indoor', label: '케이크 위에는 촛불이 세 개 있었어요', actors: [['🎂', 400, 382, 190]], decor: [], extra: flamesG(400, 176, 3) },
+    { theme: 'indoor', label: '친구들이 둘 더 꽂아 주었어요', actors: [['🎂', 380, 388, 180], ['🧒', 640, 368, 150]], decor: [['➕', 560, 220, 48]], extra: flamesG(380, 186, 5) },
+    { theme: 'indoor', label: '지우는 촛불을 세며 소원을 빌었어요', actors: [['👧', 250, 368, 180], ['🎂', 490, 388, 180]], decor: [['🌟', 380, 170, 50]], extra: flamesG(490, 190, 5) },
+  ],
+  's7-1': [
+    { theme: 'autumn', label: '다람쥐는 가을 동안 도토리를 열두 개 모았어요', actors: [['🐿️', 250, 366, 190]], decor: acornsRow(440, 220, 4, 3, 64, 48) },
+    { theme: 'snow', label: '겨울이 오자 친구가 배가 고프다고 했어요', actors: [['🐿️', 280, 368, 180], ['🐿️', 560, 368, 150]], decor: [['❄️', 170, 140, 54], ['❄️', 650, 120, 54]], extra: `<text x="560" y="190" font-size="54" text-anchor="middle">🥺</text>` },
+    { theme: 'snow', label: '다람쥐는 도토리를 반으로 나누어 다섯 개를 주었어요', actors: [['🐿️', 230, 372, 180], ['🐿️', 590, 372, 150]], decor: acornsRow(350, 350, 3, 2, 42, 40), extra: `<text x="400" y="300" font-size="34" text-anchor="middle" font-weight="800" fill="#1D4ED8" font-family="Pretendard,sans-serif">5개</text>` },
+    { theme: 'snow', label: '둘은 따뜻한 굴에서 겨울을 났어요', actors: [['🐿️', 330, 376, 176], ['🐿️', 470, 376, 140]], decor: [['💛', 400, 190, 52], ['❄️', 680, 130, 52]], extra: `<path d="M200 400 Q400 300 600 400 Z" fill="#8B6B4A"/>` },
+  ],
+  's7-2': [
+    { theme: 'sunset', label: '달팽이는 아침 일곱 시에 집을 나섰어요', actors: [['🐌', 280, 382, 160]], decor: [['🏠', 120, 330, 100]], extra: clockG(600, 220, 88, 7, 0) },
+    { theme: 'day', label: '해님을 따라 천천히, 천천히 기어갔어요', actors: [['🐌', 340, 388, 160]], decor: [['🌼', 220, 420, 44], ['🌼', 600, 426, 44]], extra: `<path d="M120 400 Q300 360 480 400 T760 380" fill="none" stroke="#B45309" stroke-width="6" stroke-dasharray="4 18" stroke-linecap="round" opacity=".5"/>` },
+    { theme: 'day', label: '정오가 되었을 때 드디어 연못에 도착했어요', actors: [['🐌', 270, 388, 160]], decor: [['🪷', 590, 386, 56]], extra: `<ellipse cx="560" cy="404" rx="160" ry="40" fill="#93C5FD"/><ellipse cx="560" cy="398" rx="120" ry="26" fill="#BFDBFE"/>` + clockG(650, 160, 74, 12, 0) },
+    { theme: 'day', label: '달팽이는 물을 보며 웃었어요', actors: [['🐌', 360, 380, 170]], decor: [['💧', 540, 268, 64], ['🌼', 220, 424, 44], ['😊', 560, 350, 70]], extra: `<ellipse cx="600" cy="414" rx="140" ry="30" fill="#93C5FD"/>` },
+  ],
+  's7-3': [
+    { theme: 'library', label: '도서관에서 책 한 권이 사라졌어요', actors: [], decor: [], extra: shelfG(90, 120, 620, 270, 4) },
+    { theme: 'library', label: '아이들은 책을 찾아 서가를 하나씩 살펴보았어요', actors: [['👦', 250, 382, 170], ['👧', 560, 382, 160]], decor: [], extra: shelfG(70, 60, 660, 250, -1) },
+    { theme: 'library', label: '책은 가방 속에 꽂혀 있던 것을 동생이 발견했어요', actors: [['🧒', 210, 376, 170], ['🎒', 460, 368, 200]], decor: [['📕', 560, 250, 84], ['❗', 620, 170, 56]] },
+    { theme: 'library', label: '아이들은 책을 제자리에 돌려놓았어요', actors: [['👦', 210, 380, 170], ['👧', 590, 380, 160]], decor: [], extra: shelfG(290, 70, 220, 250, -1) + `<text x="400" y="420" font-size="56" text-anchor="middle">✅</text>` },
+  ],
+};
+
+/* ============================================================
+   원어민 영어 — 듣기 & 따라 하기
+   ============================================================ */
+const NATIVE_EN = {
+  5: [
+    { en: 'apple', ko: '사과', hint: '애플', e: '🍎' },
+    { en: 'banana', ko: '바나나', hint: '버내너', e: '🍌' },
+    { en: 'cat', ko: '고양이', hint: '캣', e: '🐱' },
+    { en: 'dog', ko: '강아지', hint: '도그', e: '🐶' },
+    { en: 'Hello!', ko: '안녕!', hint: '헬로', e: '👋' },
+    { en: 'Thank you', ko: '고마워', hint: '땡큐', e: '🙏' },
+  ],
+  6: [
+    { en: 'a red apple', ko: '빨간 사과', hint: '어 레드 애플', e: '🍎' },
+    { en: 'a blue ball', ko: '파란 공', hint: '어 블루 볼', e: '🔵' },
+    { en: 'a yellow star', ko: '노란 별', hint: '어 옐로우 스타', e: '⭐' },
+    { en: 'a green frog', ko: '초록 개구리', hint: '어 그린 프록', e: '🐸' },
+    { en: 'I like apples.', ko: '사과를 좋아해요.', hint: '아이 라이크 애플즈', e: '😋' },
+    { en: 'It is big.', ko: '커요.', hint: '잇 이즈 빅', e: '🐘' },
+  ],
+  7: [
+    { en: "What's your name?", ko: '이름이 뭐니?', hint: '왓츠 유어 네임', e: '🙋' },
+    { en: 'My name is Mina.', ko: '내 이름은 미나야.', hint: '마이 네임 이즈 미나', e: '😊' },
+    { en: 'Nice to meet you.', ko: '만나서 반가워.', hint: '나이스 투 미트 유', e: '🤝' },
+    { en: 'Thank you!', ko: '고마워!', hint: '땡큐', e: '🙏' },
+    { en: 'Can I have some water?', ko: '물 좀 주세요.', hint: '캔 아이 해브 썸 워터', e: '💧' },
+    { en: 'See you tomorrow!', ko: '내일 봐!', hint: '씨 유 투모로우', e: '👋' },
+  ],
+};
+
+/* 원어민 영상 — 전부 YouTube oEmbed HTTP 200 확인 (2026-12-24) */
+const NATIVE_VIDEOS = {
+  art: {
+    key: 'art', label: '원어민 미술', icon: '🎨', sub: '영어로 듣고 따라 그려요 · Art for Kids Hub 공식 채널',
+    items: [
+      { id: 'UW6H5dAPuhY', title: 'How To Draw A Cute Ice Cream Cone', ch: 'Art for Kids Hub', len: '3:33', note: '동그란 아이스크림 콘을 따라 그려요' },
+      { id: 'SYI_hnqyH_8', title: 'How To Draw A Baby Elephant', ch: 'Art for Kids Hub', len: '8:24', note: '아기 코끼리를 따라 그려요' },
+      { id: 'r6cJl89axqY', title: 'How To Draw A Cute Unicorn', ch: 'Art for Kids Hub', len: '11:18', note: '유니콘을 차근차근 그려요' },
+    ],
+  },
+  musical: {
+    key: 'musical', label: '원어민 뮤지컬', icon: '🎵', sub: '영어 노래와 동작으로 몸을 움직여요 · Super Simple Songs · Pinkfong',
+    items: [
+      { id: 'RuqvGiZi0qg', title: 'Head Shoulders Knees And Toes | Noodle & Pals', ch: 'Super Simple Songs - Kids Songs', len: '1:45', note: '머리·어깨·무릎·발을 영어로' },
+      { id: 'l4WNrvVjiTw', title: "If You're Happy | Kids Song", ch: 'Super Simple Songs - Kids Songs', len: '2:03', note: '행복하면 손뼉을 짝짝' },
+      { id: 'XqZsoesa55w', title: 'Baby Shark Dance', ch: 'Baby Shark - Pinkfong Kids’ Songs & Stories', len: '2:16', note: '오리지널 베이비 샤크 율동' },
+    ],
+  },
+  read: {
+    key: 'read', label: '원어민 책 읽기', icon: '📖', sub: 'ORT · 노부영 · 알파블록스 원어민 영상',
+    items: [
+      { id: 'Hp4mKHAsQuA', title: 'Oxford Reading Tree · Who Is It?', ch: 'WISDOM SMKA', len: '1:11', note: 'ORT 1단계 그림책 읽기' },
+      { id: 'f13aaTam3Lg', title: 'Brown Bear, Brown Bear, What Do You See?', ch: 'MovingStories', len: '2:13', note: '노부영 베스트 그림책' },
+      { id: 'BScgKbbxObk', title: 'Alphablocks · A-Z (S1 E1)', ch: 'Alphablocks', len: '3:00', note: '알파벳 소리를 노래로' },
+    ],
+  },
+};
+
+/* ============================================================
+   생각 놀이 — 스도쿠 · 바둑 · 체스 · 내가 만드는 이야기
+   ============================================================ */
+const SUDOKU_SYMBOLS = {
+  pic: ['🍎', '🍌', '🍇', '🍓'],
+  num: ['1', '2', '3', '4'],
+};
+
+/* 미니 바둑 — 잡기 퍼즐 3단계 (5×5) : [행, 열] 0부터 */
+const GO_PUZZLES = [
+  { black: [[0, 1], [1, 0], [1, 2]], white: [[1, 1]], answer: [2, 1], tip: '흰 돌의 마지막 빈 칸을 막아요' },
+  { black: [[0, 1], [0, 3]], white: [[0, 2]], answer: [1, 2], tip: '위쪽 가장자리 흰 돌을 둘러싸요' },
+  { black: [[0, 0], [0, 2], [1, 0], [2, 1]], white: [[0, 1], [1, 1]], answer: [1, 2], tip: '붙어 있는 흰 돌 두 개를 한 번에 잡아요' },
+];
+
+/* 미니 체스 — 말 움직이기 퍼즐 4단계 (5×5) : [행, 열] */
+const CHESS_PUZZLES = [
+  { piece: 'rook', glyph: '♜', name: '룩', how: '가로·세로로 쭉!', start: [4, 0], stars: [[4, 4], [0, 4]], rocks: [[1, 2]], tip: '룩은 가로와 세로로 원하는 만큼 움직여요' },
+  { piece: 'bishop', glyph: '♝', name: '비숍', how: '대각선으로 쭉!', start: [4, 0], stars: [[2, 2], [0, 4]], rocks: [[3, 3], [1, 1]], tip: '비숍은 대각선으로만 움직여요' },
+  { piece: 'knight', glyph: '♞', name: '나이트', how: 'L자로 폴짝!', start: [4, 0], stars: [[2, 1], [0, 2]], rocks: [[3, 3]], tip: '나이트는 한 칸 옆으로 두 칸 위대각으로 뛰어요' },
+  { piece: 'king', glyph: '♚', name: '킹', how: '한 칸씩 조심조심!', start: [4, 0], stars: [[3, 1], [2, 2]], rocks: [[3, 0], [2, 1]], tip: '킹은 주위 여덟 칸 중 한 칸만 움직여요' },
+];
+
+/* 내가 만드는 이야기 — 선택지 */
+const MYSTORY_OPTS = {
+  hero: [
+    { id: 'rabbit', e: '🐰', label: '아기 토끼', who: '아기 토끼가', with_: '아기 토끼와' },
+    { id: 'cat', e: '🐱', label: '고양이', who: '고양이가', with_: '고양이와' },
+    { id: 'dino', e: '🦖', label: '작은 공룡', who: '작은 공룡이', with_: '작은 공룡과' },
+    { id: 'robot', e: '🤖', label: '로봇 친구', who: '로봇 친구가', with_: '로봇 친구와' },
+  ],
+  place: [
+    { id: 'forest', e: '🌳', label: '초록 숲', where: '초록 숲에', theme: 'forest' },
+    { id: 'sea', e: '🌊', label: '반짝 바다', where: '반짝 바다에', theme: 'sea' },
+    { id: 'cloud', e: '☁️', label: '구름 위', where: '구름 위에', theme: 'cloud' },
+    { id: 'bakery', e: '🥐', label: '달콤 빵집', where: '달콤 빵집에', theme: 'bakery' },
+  ],
+  item: [
+    { id: 'umbrella', e: '☂️', label: '무지개 우산', obj: '무지개 우산을' },
+    { id: 'key', e: '🗝️', label: '반짝 열쇠', obj: '반짝 열쇠를' },
+    { id: 'plane', e: '✈️', label: '종이 비행기', obj: '종이 비행기를' },
+    { id: 'musicbox', e: '🎵', label: '음악 상자', obj: '음악 상자를' },
+  ],
+  ending: [
+    { id: 'share', e: '🤝', label: '다 같이 나눠요', line3: (h, it) => `${h.who} 친구에게 ${it.obj} 함께 나눴어요.`, line4: '함께 웃으니 기분이 정말 좋았어요.', mate: '🧒' },
+    { id: 'friend', e: '👋', label: '새 친구를 만나요', line3: (h, it) => `${h.who} ${it.obj} 나눠 주고 새 친구를 만났어요.`, line4: '새 친구와 손잡고 또 놀기로 했어요.', mate: '👧' },
+    { id: 'home', e: '🏠', label: '집으로 돌아가요', line3: (h, it) => `${h.who} ${it.obj} 안고 집으로 돌아왔어요.`, line4: '따뜻한 집에서 오늘 이야기를 생각했어요.', mate: '🏠' },
+  ],
+};
+const MYSTORY_STEPS = [
+  { key: 'hero', kick: '1 / 4 · 주인공', q: '누가 나올까요?', sub: '그림을 눌러 주인공을 골라요' },
+  { key: 'place', kick: '2 / 4 · 장소', q: '어디에 갈까요?', sub: '어떤 곳에서 이야기가 펼쳐질까요?' },
+  { key: 'item', kick: '3 / 4 · 특별한 물건', q: '무엇이 나올까요?', sub: '이야기 속 특별한 물건을 골라요' },
+  { key: 'ending', kick: '4 / 4 · 결말', q: '이야기는 어떻게 끝날까요?', sub: '마지막 장면을 골라요' },
+];
+const DIARY_MOODS = [
+  { id: 'happy', e: '😊', label: '행복', say: '오늘은 행복했어요' },
+  { id: 'excited', e: '🤩', label: '신남', say: '오늘은 정말 신났어요' },
+  { id: 'curious', e: '🤔', label: '궁금', say: '오늘은 궁금한 게 많았어요' },
+  { id: 'sleepy', e: '😪', label: '졸림', say: '오늘은 조금 졸렸어요' },
+];
+
+function myStoryFind(group, id) { return (MYSTORY_OPTS[group] || []).find(x => x.id === id) || MYSTORY_OPTS[group][0]; }
+function buildStoryPages(sel) {
+  const h = myStoryFind('hero', sel.hero), p = myStoryFind('place', sel.place), it = myStoryFind('item', sel.item), en = myStoryFind('ending', sel.ending);
+  return [
+    `${h.who} ${p.where} 갔어요.`,
+    `그곳에서 ${it.obj} 찾았어요.`,
+    en.line3(h, it),
+    en.line4,
+  ];
+}
+function myStoryScene(sel, pi) {
+  const h = myStoryFind('hero', sel.hero), p = myStoryFind('place', sel.place), it = myStoryFind('item', sel.item), en = myStoryFind('ending', sel.ending);
+  const d = p.e, theme = p.theme;
+  if (pi === 0) return { theme, label: `${h.label}가 ${p.label}에 갔어요`, actors: [[h.e, 400, 350, 200]], decor: [[d, 150, 340, 110], [d, 650, 340, 110], ['🌼', 250, 420, 40], ['🌼', 560, 422, 40]] };
+  if (pi === 1) return { theme, label: `${it.label}을 찾았어요`, actors: [[h.e, 290, 356, 190], [it.e, 540, 320, 140]], decor: [['✨', 450, 200, 46], ['✨', 620, 220, 42], [d, 130, 350, 90]] };
+  if (pi === 2) return { theme, label: en.label, actors: [[h.e, 260, 362, 180], [en.mate, 560, 366, 150]], decor: [[it.e, 410, 310, 96], ['💛', 410, 170, 46]] };
+  return { theme, label: '이야기 끝', actors: [[h.e, 380, 348, 190], [it.e, 600, 350, 96]], decor: [['💛', 230, 200, 50], ['💛', 640, 190, 42], ['✏️', 150, 410, 54], ['🎨', 690, 410, 54]] };
+}

@@ -203,24 +203,54 @@ function sfx(kind) {
     });
   } catch (e) { /* 소리 실패는 조용히 넘김 */ }
 }
-function speakSeq(seq) {
-  if (!settings.sound) return;
-  if (!seq || !seq.length) return;
+function pickVoice(lang) {
+  let vs = [];
+  try { vs = window.speechSynthesis && window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : []; } catch (e) { vs = []; }
+  const norm = (x) => (x.lang || '').replace('_', '-').toLowerCase();
+  const want = lang.toLowerCase();
+  const exact = vs.filter(x => norm(x) === want);
+  if (want.indexOf('en') === 0) {
+    const pref = ['Google US English', 'Samantha', 'Alex', 'Ava', 'Allison', 'Microsoft Aria', 'Microsoft Jenny', 'Microsoft Guy', 'Microsoft Zira'];
+    for (const p of pref) { const hit = exact.find(v => (v.name || '').indexOf(p) >= 0); if (hit) return hit; }
+    if (exact.length) return exact[0];
+  } else {
+    const pr = exact.find(v => /Yuna|Google 한국의|Korean|한국/i.test(v.name || ''));
+    if (pr) return pr;
+    if (exact.length) return exact[0];
+  }
+  return vs.find(x => norm(x).indexOf(want.slice(0, 2)) === 0) || null;
+}
+function speakSeq(seq, opts = {}) {
+  const done = () => { if (opts && typeof opts.onend === 'function') { const f = opts.onend; opts.onend = null; f(); } };
+  if (!settings.sound) { done(); return; }
+  if (!seq || !seq.length) { done(); return; }
   try {
-    if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
-    window.speechSynthesis.cancel();
-    const vs = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-    seq.forEach(it => {
+    if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') { done(); return; }
+    const synth = window.speechSynthesis;
+    if (opts.interrupt !== false) synth.cancel();
+    const vs = synth.getVoices ? synth.getVoices() : [];
+    let last = null;
+    seq.forEach((it, idx) => {
       if (!it || !it.t) return;
       const u = new SpeechSynthesisUtterance(it.t);
       const lang = it.lang || 'ko-KR';
-      u.lang = lang; u.rate = lang.indexOf('en') === 0 ? 0.8 : 0.95; u.pitch = 1.05;
-      const v = vs.find(x => x.lang === lang) || vs.find(x => x.lang && x.lang.replace('_', '-').indexOf(lang.slice(0, 2)) === 0);
+      u.lang = lang;
+      u.rate = it.rate != null ? it.rate : (lang.indexOf('en') === 0 ? 0.8 : 0.95);
+      u.pitch = it.pitch != null ? it.pitch : 1.05;
+      const v = pickVoice(lang) || vs.find(x => x.lang === lang) || vs.find(x => x.lang && x.lang.replace('_', '-').indexOf(lang.slice(0, 2)) === 0);
       if (v) u.voice = v;
-      window.speechSynthesis.speak(u);
+      if (typeof it.onstart === 'function') u.onstart = it.onstart;
+      if (idx === seq.length - 1) {
+        last = u;
+        u.onend = () => { done(); };
+        u.onerror = () => { done(); };
+      }
+      synth.speak(u);
     });
-  } catch (e) { /* 음성 미지원 기기에서는 조용히 넘김 */ }
+    if (!last) done();
+  } catch (e) { done(); }
 }
+function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function speak(text, lang = 'ko-KR') { if (!text) return; speakSeq([{ t: text, lang }]); }
 let autoSpeakTimer = null;
 function autoSpeak(seq) {
@@ -331,6 +361,23 @@ function renderHome() {
     </article>`;
   }).join('');
 
+  const age = curAge();
+  const shelf = STORIES[age].map(st => `<button class="bk-cover" data-act="open-story" data-age="${age}" data-id="${st.id}" aria-label="${st.title} 그림책 읽기">
+      <span class="bk-art">${sceneSVG(BOOK_SCENES[st.id] && BOOK_SCENES[st.id][0])}</span>
+      <span class="bk-meta"><b>${st.title}</b><span>${st.emoji} ${st.text.length}쪽 · 한 문장씩 따라 읽기</span></span>
+    </button>`).join('');
+  const thinkDefs = [
+    { kind: 'sudoku', e: '🔢', title: '4×4 스도쿠', sub: '그림으로 빈칸 채우기' },
+    { kind: 'go', e: '⚫', title: '미니 바둑', sub: '따먹기 · AI · 2인 대결' },
+    { kind: 'chess', e: '♞', title: '미니 체스', sub: '말 움직이기 퍼즐' },
+    { kind: 'creator', e: '✏️', title: '이야기 만들기', sub: '고르고 그려서 나만의 그림책' },
+  ];
+  const thinkCards = thinkDefs.map(c => `<button class="play-card card" data-act="open-play" data-play="${c.kind}" aria-label="${c.title} 열기">
+      <span class="ply-ic">${c.e}</span>
+      <span class="ply-t"><b>${c.title}</b><span>${c.sub}</span></span>
+      <span class="ply-go">${ic('arrow', 'sm')}</span>
+    </button>`).join('');
+
   return `
   <header class="kid-top">
     <div class="kid-brand"><span class="mark">${ic('home')}</span><h1>오늘의 15분 홈스쿨</h1></div>
@@ -339,6 +386,10 @@ function renderHome() {
   ${hero}
   <div class="kid-sub"><h2>오늘 할 놀이</h2></div>
   <div class="kc-grid">${cards}</div>
+  <div class="kid-sub"><h2>읽어 주는 그림책</h2><span>한 문장씩 불이 켜지며 읽어 줘요</span></div>
+  <div class="bk-shelf">${shelf}</div>
+  <div class="kid-sub"><h2>생각 놀이</h2><span>스도쿠 · 바둑 · 체스 · 이야기 만들기</span></div>
+  <div class="play-grid">${thinkCards}</div>
   `;
 }
 function WRONG_HINT(n) { return n > 0 ? `헷갈린 문제 ${n}개를 다시 풀어 보세요.` : '오늘의 도장 4개를 모두 모았어요. 개념 도감에서 복습해 보세요.'; }
@@ -394,6 +445,19 @@ function renderConcepts() {
     </article>`;
   }).join('') : '';
 
+const natVideos = (cat) => {
+    const c = NATIVE_VIDEOS[cat];
+    return `<div class="nv-cat">
+      <div class="nv-head"><b>${c.icon} ${c.label}</b><span>${c.sub}</span></div>
+      <div class="nv-grid">${c.items.map(v => `<button class="nv-card" data-act="clip" data-cat="${cat}" data-vid="${v.id}" aria-label="${c.label} 영상 ${v.title} 보기">
+        <span class="nv-thumb"><img src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" alt="" loading="lazy" onerror="this.style.display='none'"><span class="vc-play">${ic('play')}</span><span class="vc-len">${v.len}</span></span>
+        <span class="nv-meta"><b>${v.title}</b><span>${v.ch}</span><em>${v.note}</em></span>
+      </button>`).join('')}</div>
+    </div>`;
+  };
+  const nativeVideosHtml = `<section class="sec"><h2>원어민 미술 · 원어민 뮤지컬</h2><span>검증된 공식 채널 영상만 담았어요 · 영어로 듣고 따라 해요</span></section>
+  <div class="nv-wrap">${natVideos('art')}${natVideos('musical')}${natVideos('read')}</div>`;
+
   const filterBtn = (val, label) => `<button class="chip ${f === val ? 'on' : ''}" data-act="cfilter" data-val="${val}" aria-pressed="${f === val}">${label}</button>`;
 
   return `
@@ -403,11 +467,15 @@ function renderConcepts() {
   <section class="sec"><h2>개념 영상</h2><span>${age}세 추천 · 1~5분 영상 · 같은 영상 세 번 반복해 보세요</span></section>
   <div class="video-strip">${subs.map(sid => videoCard(sid, age)).join('')}</div>
 
+  ${f === 'e' || f === 'all' ? nativeEnglishHTML(age) : ''}
+
   ${f !== 'e' && f !== 'r' ? (() => { const tq = QB.m[age].filter(q => q.vis && /패턴|규칙|비교|도형|많고|길이|가르기|묶어|수직선|덧셈|뺄셈|시계/.test(q.c || '')).slice(0, 3); return tq.length ? `<section class="sec"><h2>생각 한 컷</h2><span>규칙 · 짝 찾기 · 길이 비교 — 그림으로 생각해요</span></section>
   <div class="think-grid">${tq.map(q => `<article class="think-card card s-m"><span class="think-tag">${ic('star', 'sm')} 생각 한 컷</span><div class="think-vis">${q.vis}</div><p>${plainText(q.p)}</p></article>`).join('')}</div>` : ''; })() : ''}
 
   ${conceptCards ? `<section class="sec"><h2>${age}세 개념 카드</h2><span>10초면 다시 떠올려요</span></section>
   <div class="concept-grid">${conceptCards}</div>` : ''}
+
+  ${nativeVideosHtml}
 
   ${f !== 'r' ? `<section class="sec"><h2>배운 낱말 · 표현</h2><span>${terms.length}개</span></section>
   <ul class="term-list card">${termsHtml}</ul>` : ''}
@@ -913,17 +981,45 @@ function pickQuestions(subject, age, n) {
 
 function startLesson(subject, opts = {}) {
   const age = subjAgeOf(learner, subject);
-  stopSpeak();
+  stopSpeak(); stopReaderTimers();
   session = {
     mode: 'lesson', child: learner, subject, age, stage: subject === 'r' ? 'story' : 'concept',
     qs: [], idx: 0, score: 0, firstTry: true, qstate: { wrong: [], correct: false }, wrongThis: [],
     startTs: Date.now(), confirmQuit: false, conceptVideo: false, story: null, style: subject === 'r' ? 'story' : 'quiz',
     prevSubj: opts.prevSubj || null, spoke: null, watch: false,
+    page: 0, rdSpeed: settings.rdSpeed || 'normal', rdAuto: settings.rdAuto !== false, mybook: null,
   };
   if (subject === 'r') {
     const arr = STORIES[age];
-    session.story = arr[Math.floor(Math.random() * arr.length)];
+    session.story = opts.storyId ? (arr.find(x => x.id === opts.storyId) || arr[0]) : arr[Math.floor(Math.random() * arr.length)];
   }
+  document.body.classList.add('ls-open');
+  renderLesson();
+}
+function startStory(age, storyId) {
+  const a = Number(age) || curAge();
+  const list = STORIES[a] || STORIES[curAge()];
+  const st = list.find(x => x.id === storyId) || list[0];
+  stopSpeak(); stopReaderTimers();
+  session = {
+    mode: 'lesson', child: learner, subject: 'r', age: a, stage: 'story',
+    qs: [], idx: 0, score: 0, firstTry: true, qstate: { wrong: [], correct: false }, wrongThis: [],
+    startTs: Date.now(), confirmQuit: false, conceptVideo: false, story: st, style: 'story',
+    prevSubj: null, spoke: null, watch: false, page: 0,
+    rdSpeed: settings.rdSpeed || 'normal', rdAuto: settings.rdAuto !== false, mybook: null,
+  };
+  document.body.classList.add('ls-open');
+  renderLesson();
+}
+function startMyBookRead(book) {
+  stopSpeak(); stopReaderTimers();
+  session = {
+    mode: 'mystory', child: learner, subject: 'r', age: curAge(), stage: 'story',
+    qs: [], idx: 0, score: 0, firstTry: true, qstate: { wrong: [], correct: false }, wrongThis: [],
+    startTs: Date.now(), confirmQuit: false, conceptVideo: false, story: null, mybook: book, style: 'story',
+    prevSubj: null, spoke: null, watch: false, page: 0,
+    rdSpeed: settings.rdSpeed || 'normal', rdAuto: settings.rdAuto !== false,
+  };
   document.body.classList.add('ls-open');
   renderLesson();
 }
@@ -937,8 +1033,8 @@ function startQuizFromStory() {
 }
 function replayStory() {
   if (!session || !session.story) return;
-  stopSpeak();
-  session.stage = 'story'; session.qs = []; session.watch = false; session.spoke = null;
+  stopSpeak(); stopReaderTimers();
+  session.stage = 'story'; session.qs = []; session.watch = false; session.spoke = null; session.page = 0;
   renderLesson();
 }
 function startReview(child) {
@@ -963,7 +1059,7 @@ function closeLesson(silent) {
   if (session) {
     addSeconds(session.child, (Date.now() - session.startTs) / 1000);
   }
-  stopSpeak();
+  stopSpeak(); stopReaderTimers();
   session = null;
   document.body.classList.remove('ls-open');
   const el = document.getElementById('lesson'); el.innerHTML = ''; el.classList.remove('open');
@@ -979,7 +1075,7 @@ function lessonTop(titleRight) {
   const prog = s.stage === 'quiz' ? Math.round(((s.idx + (s.qstate.correct ? 1 : 0)) / n) * 100) : 0;
   return `<div class="ls-top">
       <button class="icon-btn" data-act="lesson-close" aria-label="학습 나가기">${ic('x')}</button>
-      <div class="ls-title">${badge(sid)}<b>${s.mode === 'review' ? '헷갈린 문제 다시 풀기' : SUBJ[s.subject].name}</b><span class="ls-mode">${s.mode === 'review' ? '맞히면 졸업' : `Lv.${s.age - 4}`}</span></div>
+      <div class="ls-title">${badge(sid)}<b>${s.mode === 'review' ? '헷갈린 문제 다시 풀기' : (s.mode === 'mystory' ? '내가 만든 그림책' : SUBJ[s.subject].name)}</b><span class="ls-mode">${s.mode === 'review' ? '맞히면 졸업' : (s.mode === 'mystory' ? '내 책장' : `Lv.${s.age - 4}`)}</span></div>
       <div class="ls-count">${s.stage === 'quiz' ? `${s.idx + 1} / ${n}` : (titleRight || '')}</div>
     </div>
     ${s.stage === 'quiz' ? `<div class="ls-prog" aria-hidden="true"><i style="width:${prog}%"></i></div>` : ''}`;
@@ -1015,7 +1111,7 @@ function lessonAudio() {
 function autoReadLesson() {
   const s = session; if (!s) return;
   if (s.stage === 'concept' && s.spoke !== 'concept') { s.spoke = 'concept'; autoSpeak(lessonAudio()); }
-  else if (s.stage === 'story' && s.spoke !== 'story') { s.spoke = 'story'; autoSpeak(lessonAudio()); }
+  else if (s.stage === 'story' && s.spoke !== 'story-' + s.page) { s.spoke = 'story-' + s.page; clearTimeout(autoSpeakTimer); autoSpeakTimer = setTimeout(() => readerStart(), 300); }
   else if (s.stage === 'quiz') {
     const q = currentQ();
     if (q && s.spoke !== q.id) { s.spoke = q.id; autoSpeak(q.audio); }
@@ -1043,36 +1139,96 @@ function conceptHTML() {
         </div>` : ''}
       <button class="btn primary big" data-act="concept-next">${ic('play', 'sm')} 시작하기</button>
     </div>
+    ${s.subject === 'e' ? nativeEnglishHTML(s.age) : ''}
   </div>`;
 }
 
 function storyHTML() {
-  const s = session; const st = s.story;
-  return `${lessonTop('오늘의 이야기')}
-  ${replayBar('이야기 다시 듣기')}
-  <div class="ls-body">
-    <div class="story-stage card s-r">
-      <div class="story-cover">${st.emoji}</div>
-      <p class="story-kicker">오늘의 이야기 · ${s.age}세</p>
-      <h2 class="story-title">${st.title}</h2>
-      <div class="story-text">${st.text.map(t => `<p>${t}</p>`).join('')}</div>
-      <div class="cs-actions center">
-        <button class="btn" data-act="speak" data-say="${enc(st.text.join(' '))}" data-lang="ko-KR">${ic('speaker', 'sm')} 이야기 읽어 주기</button>
+  const s = session; const bk = readerBook(s); const n = bk.pages.length; const pg = bk.pages[s.page] || bk.pages[0];
+  const last = s.page >= n - 1;
+  const sents = splitSentences(pg.text);
+  const visual = pg.img
+    ? `<img class="rd-img" src="${pg.img}" alt="그림책 삽화">`
+    : sceneSVG(pg.scene || (s.mybook ? myStoryScene(s.mybook.sel, s.page) : null));
+  const saved = s.mybook && getMyBooks(s.child).some(b => b.id === s.mybook.id);
+  let finish = '';
+  if (last) {
+    if (bk.custom) {
+      finish = `<div class="rd-finish card">
+        <div class="rd-fin-h"><b>${bk.emoji} 다 읽었어요!</b><span>${saved ? '내 책장에 저장된 그림책이에요' : '마음에 들면 내 책장에 저장해 두고 언제든 다시 읽어요'}</span></div>
+        <p class="rd-draw">${ic('star', 'sm')} <b>그림으로 그려 볼까요?</b> 종이에 오늘의 장면을 그려 보세요!</p>
+        <div class="rd-fin-btns">
+          ${saved ? `<span class="rd-saved">${ic('check', 'sm')} 내 책장에 저장됨</span>` : `<button class="btn primary big" data-act="mybook-save">${ic('book', 'sm')} 내 책장에 저장</button>`}
+          <button class="btn big" data-act="watch-done">다 읽었어요! 도장 찍기</button>
+          <button class="btn" data-act="rd-first">${ic('refresh', 'sm')} 처음부터 다시</button>
+        </div>
+      </div>`;
+    } else {
+      finish = `<div class="rd-finish card">
+        <div class="rd-fin-h"><b>${bk.emoji} 다 읽었어요!</b><span>이야기를 잘 이해했는지 3문제로 확인해 볼까요?</span></div>
+        <div class="rd-fin-btns">
+          <button class="btn primary big" data-act="story-quiz">${ic('play', 'sm')} 3문제 풀기</button>
+          <button class="btn big" data-act="watch-done">다 봤어요! 도장 찍기</button>
+          <button class="btn" data-act="rd-first">${ic('refresh', 'sm')} 한 번 더 읽기</button>
+        </div>
+        <div class="ext-links">
+          <span class="ext-l">더 보고 싶다면</span>
+          <a class="ext-link" href="https://eunhee-log.github.io/english-books/" target="_blank" rel="noopener">${ic('book', 'sm')}<span><b>우리집 영어책 서랍</b><em>그림책·영어 영상 모아 보기</em></span>${ic('ext', 'sm')}</a>
+          <a class="ext-link" href="https://eunhee-log.github.io/urijip-video/" target="_blank" rel="noopener">${ic('video', 'sm')}<span><b>우리집 영상서랍</b><em>엄마가 고른 영상만 골라 보기</em></span>${ic('ext', 'sm')}</a>
+          <a class="ext-link" href="https://eunhee-log.github.io/kids-play/" target="_blank" rel="noopener">${ic('star', 'sm')}<span><b>우리집 놀이방</b><em>한글·영어·수학 놀이 18종</em></span>${ic('ext', 'sm')}</a>
+        </div>
+      </div>`;
+    }
+  }
+  return `${lessonTop(`그림책 ${s.page + 1} / ${n}`)}
+  <div class="ls-body reader-body">
+    <div class="reader card s-r">
+      <div class="rd-stage">${visual}</div>
+      <div class="rd-read">
+        <div class="rd-title-row">
+          <span class="rd-book">${bk.emoji}</span>
+          <b class="rd-title">${esc(bk.title)}</b>
+          <span class="rd-lamp" id="rdLamp"><i></i><span>따라 읽기</span></span>
+        </div>
+        <p class="rd-text" id="rdText">${sents.map((t, i) => `<span class="rd-sent" data-si="${i}">${esc(t)}</span>`).join(' ')}</p>
+        <div class="rd-dots" aria-hidden="true">${bk.pages.map((_, i) => `<i class="${i === s.page ? 'on' : (i < s.page ? 'past' : '')}"></i>`).join('')}</div>
       </div>
     </div>
-    <div class="story-actions">
-      <button class="btn primary big" data-act="story-quiz">${ic('play', 'sm')} 다 읽었어요 · 3문제 풀기</button>
-      <button class="btn" data-act="story-again">${ic('refresh', 'sm')} 한 번 더 읽기</button>
-      <button class="btn" data-act="watch-done">다 봤어요! 도장 찍기</button>
+    <div class="rd-ctrls">
+      <button class="rd-nav prev" data-act="rd-prev" ${s.page === 0 ? 'disabled' : ''} aria-label="이전 쪽">${ic('arrow', 'flip')}<span>이전 쪽</span></button>
+      <div class="rd-mid">
+        <button class="btn rd-replay" data-act="rd-replay">${ic('speaker', 'sm')} 다시 읽기</button>
+        <div class="seg rd-speed" role="group" aria-label="읽는 속도">
+          <button class="seg-btn ${s.rdSpeed === 'slow' ? 'on' : ''}" data-act="rd-speed" data-val="slow" aria-pressed="${s.rdSpeed === 'slow'}">천천히</button>
+          <button class="seg-btn ${s.rdSpeed !== 'slow' ? 'on' : ''}" data-act="rd-speed" data-val="normal" aria-pressed="${s.rdSpeed !== 'slow'}">보통</button>
+        </div>
+      </div>
+      <button class="rd-nav next" data-act="rd-next" ${last ? 'disabled' : ''} aria-label="다음 쪽"><span>다음 쪽</span>${ic('arrow')}</button>
     </div>
-    <div class="ext-links">
-      <span class="ext-l">더 보고 싶다면</span>
-      <a class="ext-link" href="https://eunhee-log.github.io/english-books/" target="_blank" rel="noopener">${ic('book', 'sm')}<span><b>우리집 영어책 서랍</b><em>그림책·영어 영상 모아 보기</em></span>${ic('ext', 'sm')}</a>
-      <a class="ext-link" href="https://eunhee-log.github.io/urijip-video/" target="_blank" rel="noopener">${ic('video', 'sm')}<span><b>우리집 영상서랍</b><em>엄마가 고른 영상만 골라 보기</em></span>${ic('ext', 'sm')}</a>
-      <a class="ext-link" href="https://eunhee-log.github.io/kids-play/" target="_blank" rel="noopener">${ic('star', 'sm')}<span><b>우리집 놀이방</b><em>한글·영어·수학 놀이 18종</em></span>${ic('ext', 'sm')}</a>
+    <div class="rd-opts">
+      <button class="switch rd-auto ${s.rdAuto ? 'on' : ''}" data-act="rd-auto" role="switch" aria-checked="${s.rdAuto}"><i></i><span>자동 넘기기 ${s.rdAuto ? '켜짐' : '꺼짐'}</span></button>
+      <span class="rd-hint">한 문장씩 불이 켜지며 읽어 줘요</span>
     </div>
+    ${finish}
   </div>`;
 }
+
+function readerBook(s) {
+  if (s.mybook) {
+    return { title: s.mybook.title, emoji: s.mybook.emoji || '📖', pages: s.mybook.pages, custom: true, id: s.mybook.id };
+  }
+  const st = s.story;
+  const pages = st.text.map((t, i) => ({ text: t, scene: (BOOK_SCENES[st.id] || [])[i] || null }));
+  return { title: st.title, emoji: st.emoji, pages, custom: false, id: st.id };
+}
+function splitSentences(text) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!t) return [''];
+  const parts = t.match(/[^.!?…]+[.!?…]+["'”’)]*|[^.!?…]+$/g);
+  const out = (parts || [t]).map(x => x.trim()).filter(Boolean);
+  return out.length ? out : [t];
+}
+
 
 function quizHTML() {
   const s = session; const q = currentQ(); const st = s.qstate;
@@ -1231,11 +1387,13 @@ function finishSession() {
 function finishReadingWatch() {
   const s = session; const dk = todayKey();
   const rec = getDay(s.child, dk);
-  rec.r = { done: true, score: null, total: 0, type: 'watch', storyId: s.story.id, at: Date.now() };
+  const bkTitle = s.mybook ? s.mybook.title : (s.story ? s.story.title : '이야기');
+  const bkId = s.mybook ? s.mybook.id : (s.story ? s.story.id : null);
+  rec.r = { done: true, score: null, total: 0, type: 'watch', storyId: bkId, at: Date.now() };
   rec.sec = Math.min(7200, (rec.sec || 0) + Math.round((Date.now() - s.startTs) / 1000));
   setDay(s.child, dk, rec);
+  addLearned(s.child, { kind: 'story', subject: 'r', age: s.age, term: bkTitle, sub: s.mybook ? '내가 만든 이야기' : (s.story ? s.story.summary : ''), story: bkId, date: dk });
   if (s.story) {
-    addLearned(s.child, { kind: 'story', subject: 'r', age: s.age, term: s.story.title, sub: s.story.summary, story: s.story.id, date: dk });
     s.story.qs.forEach(q => addLearned(s.child, { kind: 'term', subject: 'r', age: s.age, term: q.c, sub: s.story.title }));
   }
   markConcept(s.child, 'r', s.age);
@@ -1545,7 +1703,7 @@ document.addEventListener('click', (e) => {
   if (act === 'reset-open') { state.resetOpen = true; render(); return; }
   if (act === 'reset-cancel') { state.resetOpen = false; render(); return; }
   if (act === 'reset-yes') {
-    Object.keys(localStorage).filter(k => k.startsWith('wh_') && k !== K.settings && k !== K.age && k !== K.learner).forEach(k => LS.del(k));
+    Object.keys(localStorage).filter(k => k.startsWith('wh_') && k !== K.settings && k !== K.age && k !== K.learner && !k.startsWith('wh_mybooks_') && !k.startsWith('wh_album_') && !k.startsWith('wh_diary_')).forEach(k => LS.del(k));
     state.resetOpen = false; render(); toast('학습 기록을 모두 지웠어요'); return;
   }
 
@@ -1590,5 +1748,1335 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('resize', () => { if (state.tab === 'worksheet') fitSheet(); });
 
 /* 시작 */
-render();
-if (!diagDone(learner) && !diagSkipped(learner)) openDiag(learner, false);
+window.__winkBoot = function () { render(); if (!diagDone(learner) && !diagSkipped(learner)) openDiag(learner, false); };
+
+
+/* ============================================================
+   v3 — 읽어 주는 그림책 리더
+   ============================================================ */
+let rdToken = 0, rdWatch = null, rdTurn = null;
+const RD_RATE = { slow: 0.72, normal: 0.95 };
+function stopReaderTimers() { clearTimeout(rdWatch); clearTimeout(rdTurn); rdToken += 1; }
+function readerSetLamp(on, txt) {
+  const el = document.getElementById('rdLamp'); if (!el) return;
+  el.classList.toggle('on', !!on);
+  const t = el.querySelector('span'); if (t) t.textContent = txt || (on ? '따라 읽는 중' : '따라 읽기');
+}
+function readerHighlight(i) {
+  const s = session; if (!s) return; s.hl = i;
+  const list = document.querySelectorAll('#lesson .rd-sent');
+  for (let k = 0; k < list.length; k++) list[k].classList.toggle('on', Number(list[k].dataset.si) === i);
+}
+function readerStart() {
+  const s = session; if (!s || s.stage !== 'story') return;
+  stopSpeak(); stopReaderTimers();
+  const token = ++rdToken;
+  const bk = readerBook(s); const pg = bk.pages[s.page] || bk.pages[0];
+  const sents = splitSentences(pg.text);
+  const rate = RD_RATE[s.rdSpeed] || 0.95;
+  const pageAt = s.page;
+  readerSetLamp(true, '따라 읽기');
+  let i = -1;
+  const advance = () => {
+    if (token !== rdToken) return;
+    clearTimeout(rdWatch);
+    i += 1;
+    if (i >= sents.length) { readerSetLamp(false); readerPageDone(token, pageAt); return; }
+    readerHighlight(i);
+    readerSetLamp(true, sents.length > 1 ? `따라 읽는 중 ${i + 1}/${sents.length}` : '따라 읽는 중');
+    const txt = sents[i];
+    let done = false;
+    const finish = () => { if (done) return; done = true; advance(); };
+    const chars = txt.replace(/\s/g, '').length;
+    if (!settings.sound) { rdWatch = setTimeout(finish, 900 + chars * 60); return; }
+    rdWatch = setTimeout(finish, 3000 + chars * 380 / rate);
+    speakSeq([{ t: txt, lang: 'ko-KR', rate }], { onend: finish });
+  };
+  advance();
+}
+function readerPageDone(token, pageAt) {
+  const s = session; if (!s || s.stage !== 'story' || token !== rdToken) return;
+  const bk = readerBook(s);
+  if (s.rdAuto && s.page === pageAt && s.page < bk.pages.length - 1) {
+    rdTurn = setTimeout(() => {
+      if (token !== rdToken || !session || session.stage !== 'story' || session.page !== pageAt || !session.rdAuto) return;
+      gotoReaderPage(s.page + 1);
+    }, 1100);
+  } else if (s.page >= bk.pages.length - 1) {
+    sfx('ok');
+  }
+}
+function gotoReaderPage(p) {
+  const s = session; if (!s) return;
+  const bk = readerBook(s);
+  const np = Math.max(0, Math.min(bk.pages.length - 1, p));
+  if (np === s.page) return;
+  stopReaderTimers(); stopSpeak();
+  s.page = np; s.spoke = null;
+  renderLesson();
+}
+
+/* ============================================================
+   v3 — 원어민처럼 듣기 & 따라 하기
+   ============================================================ */
+function nativeEnglishHTML(age) {
+  const list = NATIVE_EN[age] || NATIVE_EN[5];
+  const on = !!settings.enHint;
+  return `<section class="ne card s-e" aria-label="원어민처럼 듣기와 따라 하기">
+    <div class="ne-head">
+      <div class="ne-t">
+        <p class="ne-kick">🇺🇸 원어민처럼 듣기 & 따라 하기</p>
+        <b>듣고, 따라 말해 봐요</b>
+        <span>천천히 한 번, 보통으로 한 번! 세 번 따라 말하면 내 것이 돼요.</span>
+      </div>
+      <button class="switch ${on ? 'on' : ''}" data-act="en-hint" role="switch" aria-checked="${on}"><i></i><span>한글 발음 힌트</span></button>
+    </div>
+    <div class="ne-grid">
+      ${list.map((w, i) => `<article class="ne-word">
+        <span class="ne-emoji" aria-hidden="true">${w.e}</span>
+        <b class="ne-en">${esc(w.en)}</b>
+        <span class="ne-ko">${esc(w.ko)}</span>
+        <span class="ne-hint" ${on ? '' : 'hidden'}>[${esc(w.hint)}]</span>
+        <div class="ne-btns">
+          <button class="btn sm" data-act="en-say" data-age="${age}" data-i="${i}" data-rate="0.65">${ic('speaker', 'sm')} 천천히 0.65x</button>
+          <button class="btn sm" data-act="en-say" data-age="${age}" data-i="${i}" data-rate="0.95">${ic('speaker', 'sm')} 보통 0.95x</button>
+        </div>
+      </article>`).join('')}
+    </div>
+    <div class="ne-links">
+      <a class="ext-link" href="https://eunhee-log.github.io/english-books/" target="_blank" rel="noopener">${ic('book', 'sm')}<span><b>우리집 영어책 서랍</b><em>ORT 1~9단계 · 노부영 65권을 한 곳에서</em></span>${ic('ext', 'sm')}</a>
+      <div class="ne-ai"><b>${ic('speaker', 'sm')} AI 1:1 영어 스피킹</b><span>낱말을 따라 말한 뒤 영어책 서랍의 원어민 영상을 보고, 아이와 1:1로 영어 문장을 주고받아 보세요. 틀려도 그대로 흉내 내게 두면 좋아요.</span></div>
+    </div>
+  </section>`;
+}
+
+/* 원어민 영상 모달 (개념·영상 탭의 미술·뮤지컬·책 읽기) */
+function openClip(cat, vid) {
+  const c = NATIVE_VIDEOS[cat]; if (!c) return;
+  const v = c.items.find(x => x.id === vid); if (!v) return;
+  const m = document.getElementById('videoModal');
+  const tag = `<span class="badge b-e">${c.icon} ${c.label}</span>`;
+  m.innerHTML = `<div class="vm-card" role="dialog" aria-label="${esc(v.title)}">
+    <div class="vm-head">
+      <div>${tag}<b>${esc(v.title)}</b><span>${esc(v.ch)} · ${esc(v.len)}</span></div>
+      <button class="icon-btn" data-act="video-close" aria-label="영상 닫기">${ic('x')}</button>
+    </div>
+    <div class="video-frame"><iframe id="vmFrame" src="https://www.youtube-nocookie.com/embed/${v.id}?rel=0&modestbranding=1&playsinline=1" title="${esc(v.title)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>
+    <div class="vm-foot"><span>${esc(v.note)}</span><span class="vm-actions"><a class="btn sm" href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener">유튜브에서 열기 ${ic('ext', 'sm')}</a></span></div>
+  </div>`;
+  m.classList.add('open');
+  document.body.classList.add('modal-open');
+}
+
+/* ============================================================
+   v3 — 창의력 보관소 (내 책장 · 그림 앨범 · 그림 일기)
+   ============================================================ */
+const K3 = { mybooks: (c) => `wh_mybooks_${c}`, album: (c) => `wh_album_${c}`, diary: (c) => `wh_diary_${c}` };
+const LIMIT = { mybooks: 20, album: 20, diary: 20 };
+function rawSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+function getList(key) { const v = LS.get(key, []); return Array.isArray(v) ? v : []; }
+function getMyBooks(child) { return getList(K3.mybooks(child || learner)); }
+function getAlbum(child) { return getList(K3.album(child || learner)); }
+function getDiary(child) { return getList(K3.diary(child || learner)); }
+function newId(p) { return `${p}-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`; }
+
+function pushListSafe(key, item, max, stripImgs) {
+  let list = getList(key);
+  const idx = list.findIndex(b => b.id === item.id);
+  if (idx >= 0) list[idx] = item; else list.unshift(item);
+  let trimmed = false;
+  while (list.length > max) { list.pop(); trimmed = true; }
+  let ok = rawSet(key, list);
+  if (!ok) {
+    while (!ok && list.length > 1) { list.pop(); trimmed = true; ok = rawSet(key, list); }
+  }
+  if (!ok && stripImgs) {
+    list = list.map((b, i) => stripImgs(b, i));
+    ok = rawSet(key, list);
+  }
+  return { ok, trimmed, list };
+}
+function stripBookImgs(b, i) {
+  if (i === 0) return b;
+  return Object.assign({}, b, { pages: (b.pages || []).map(p => Object.assign({}, p, { img: '' })) });
+}
+function stripAlbumImgs(b, i) {
+  if (i === 0) return b;
+  return Object.assign({}, b, { img: '', stories: b.stories || [] });
+}
+function saveMyBook(child, book) {
+  return pushListSafe(K3.mybooks(child || learner), book, LIMIT.mybooks, stripBookImgs);
+}
+function saveAlbumItem(child, item) {
+  return pushListSafe(K3.album(child || learner), item, LIMIT.album, (b, i) => i === 0 ? b : stripAlbumImgs(b, i));
+}
+function saveDiaryItem(child, item) {
+  return pushListSafe(K3.diary(child || learner), item, LIMIT.diary, (b, i) => i === 0 ? b : Object.assign({}, b, { img: i === 0 ? b.img : '' }));
+}
+
+/* ============================================================
+   v3 — 생각 놀이 오버레이 상태
+   ============================================================ */
+let play = null;
+const drawTool = { color: '#1D4ED8', size: 6, tool: 'pen' };
+const PAD_COLORS = [
+  { v: '#111827', n: '검정' }, { v: '#1D4ED8', n: '파랑' }, { v: '#DC2626', n: '빨강' },
+  { v: '#F59E0B', n: '주황' }, { v: '#16A34A', n: '초록' }, { v: '#7C3AED', n: '보라' },
+];
+const padReg = {};
+const padUndo = {};
+
+/* ---------- 스도쿠 ---------- */
+function sudokuSolved() {
+  const base = [[0, 1, 2, 3], [2, 3, 0, 1], [1, 0, 3, 2], [3, 2, 1, 0]];
+  const perm = shuffle([0, 1, 2, 3]);
+  let g = base.map(r => r.map(v => perm[v]));
+  if (Math.random() < 0.5) { const t = g[0]; g[0] = g[1]; g[1] = t; }
+  if (Math.random() < 0.5) { const t = g[2]; g[2] = g[3]; g[3] = t; }
+  if (Math.random() < 0.5) { const t = g[0]; g[0] = g[2]; g[2] = t; const u = g[1]; g[1] = g[3]; g[3] = u; }
+  for (const [a, b] of [[0, 1], [2, 3]]) if (Math.random() < 0.5) g = g.map(r => { const x = r.slice(); const t = x[a]; x[a] = x[b]; x[b] = t; return x; });
+  if (Math.random() < 0.5) g = g.map(r => { const x = r.slice(); const t = x[0]; x[0] = x[2]; x[2] = t; const u = x[1]; x[1] = x[3]; x[3] = u; return x; });
+  return g;
+}
+function sudGridCount(g) {
+  let best = null, bestC = null;
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (g[r][c] < 0) {
+    const used = new Set();
+    for (let i = 0; i < 4; i++) { used.add(g[r][i]); used.add(g[i][c]); }
+    const br = (r >> 1) << 1, bc = (c >> 1) << 1;
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) used.add(g[br + i][bc + j]);
+    const cand = [0, 1, 2, 3].filter(v => !used.has(v));
+    if (cand.length === 0) return 0;
+    if (!best || cand.length < bestC.length) { best = [r, c]; bestC = cand; }
+  }
+  if (!best) return 1;
+  let n = 0;
+  for (const v of bestC) {
+    g[best[0]][best[1]] = v;
+    n += sudGridCount(g);
+    g[best[0]][best[1]] = -1;
+    if (n > 1) break;
+  }
+  return n;
+}
+function makeSudoku(blanks) {
+  let last = null;
+  for (let tries = 0; tries < 40; tries++) {
+    const sol = sudokuSolved();
+    const g = sol.map(r => r.slice());
+    const given = Array.from({ length: 4 }, () => Array(4).fill(true));
+    const order = shuffle(Array.from({ length: 16 }, (_, i) => i));
+    let removed = 0;
+    for (const idx of order) {
+      if (removed >= blanks) break;
+      const r = Math.floor(idx / 4), c = idx % 4;
+      const old = g[r][c]; g[r][c] = -1;
+      if (sudGridCount(g.map(row => row.slice())) !== 1) { g[r][c] = old; continue; }
+      given[r][c] = false; removed += 1;
+    }
+    last = { sol, givens: g, given, blanks: removed };
+    if (removed >= blanks) return last;
+  }
+  return last || { sol: sudokuSolved(), givens: sudokuSolved(), given: Array.from({ length: 4 }, () => Array(4).fill(true)), blanks: 0 };
+}
+function initSudoku(age) {
+  const blanks = age >= 7 ? 8 : (age === 6 ? 6 : 4);
+  const symType = age >= 7 ? 'num' : 'pic';
+  const p = makeSudoku(blanks);
+  play = {
+    kind: 'sudoku', age, symType, sym: SUDOKU_SYMBOLS[symType],
+    sol: p.sol, givens: p.givens, given: p.given,
+    grid: p.givens.map(r => r.slice()), sel: null, symSel: 0, hints: 0, done: false, msg: '', msgKind: '', blanks: p.blanks,
+  };
+}
+function sudokuDup(p, r, c, v) {
+  for (let i = 0; i < 4; i++) {
+    if (i !== c && p.grid[r][i] === v) return { where: '가로줄' };
+    if (i !== r && p.grid[i][c] === v) return { where: '세로줄' };
+  }
+  const br = (r >> 1) << 1, bc = (c >> 1) << 1;
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+    if (br + i !== r || bc + j !== c) { if (p.grid[br + i][bc + j] === v) return { where: '같은 칸' }; }
+  }
+  return null;
+}
+function sudokuFilled(p) { return p.grid.every(row => row.every(v => v >= 0)); }
+function sudokuPlace(p, r, c) {
+  if (p.done) return;
+  if (r < 0 || r > 3 || c < 0 || c > 3) return;
+  if (p.given[r][c]) { p.sel = [r, c]; p.msg = '이 칸은 처음부터 있던 그림이에요. 빈칸을 골라 볼까?'; p.msgKind = ''; return; }
+  if (p.grid[r][c] >= 0) { p.sel = [r, c]; return; }
+  p.sel = [r, c];
+  const v = p.symSel;
+  const dup = sudokuDup(p, r, c, v);
+  if (dup) {
+    p.msg = `${dup.where}에 ${p.sym[v]}가 이미 있어요. 다른 ${p.symType === 'num' ? '숫자' : '그림'}을 눌러 볼까?`;
+    p.msgKind = 'no'; sfx('no');
+  } else {
+    p.grid[r][c] = v; p.msg = ''; p.msgKind = ''; sfx('ok');
+    if (sudokuFilled(p)) {
+      p.done = true;
+      p.msg = '완성! 빈칸을 모두 채웠어요.';
+      sfx('ok');
+    }
+  }
+}
+function sudokuHint(p) {
+  if (p.done) return;
+  let target = null;
+  if (p.sel && !p.given[p.sel[0]][p.sel[1]] && p.grid[p.sel[0]][p.sel[1]] < 0) target = p.sel;
+  else {
+    for (let r = 0; r < 4 && !target; r++) for (let c = 0; c < 4 && !target; c++) if (p.grid[r][c] < 0) target = [r, c];
+  }
+  if (!target) return;
+  p.grid[target[0]][target[1]] = p.sol[target[0]][target[1]];
+  p.hints += 1; p.sel = target; p.msg = '힌트! 여기에는 이 그림이 들어가요.'; p.msgKind = '';
+  if (sudokuFilled(p)) { p.done = true; p.msg = '완성! 빈칸을 모두 채웠어요.'; }
+  sfx('ok');
+}
+
+/* ---------- 미니 바둑 ---------- */
+function goNewBoard(n) { return Array.from({ length: n }, () => Array(n).fill(0)); }
+function goNeighbors(b, r, c) {
+  const n = b.length, out = [];
+  if (r > 0) out.push([r - 1, c]);
+  if (r < n - 1) out.push([r + 1, c]);
+  if (c > 0) out.push([r, c - 1]);
+  if (c < n - 1) out.push([r, c + 1]);
+  return out;
+}
+function goGroup(b, r, c) {
+  const color = b[r][c]; if (!color) return { stones: [], libs: [] };
+  const seen = new Set([r + ',' + c]); const st = [[r, c]]; const libs = new Set();
+  for (let i = 0; i < st.length; i++) {
+    const y = st[i][0], x = st[i][1];
+    for (const nb of goNeighbors(b, y, x)) {
+      const v = b[nb[0]][nb[1]];
+      if (v === 0) libs.add(nb[0] + ',' + nb[1]);
+      else if (v === color && !seen.has(nb[0] + ',' + nb[1])) { seen.add(nb[0] + ',' + nb[1]); st.push(nb); }
+    }
+  }
+  return { stones: st, libs: Array.from(libs).map(k => k.split(',').map(Number)) };
+}
+function goPlay(b, r, c, color) {
+  const n = b.length;
+  if (r < 0 || r >= n || c < 0 || c >= n) return { ok: false, msg: '바둑판 밖이에요.' };
+  if (b[r][c] !== 0) return { ok: false, msg: '이미 돌이 있는 칸이에요.' };
+  const nb = b.map(row => row.slice()); nb[r][c] = color;
+  const opp = 3 - color; let captured = 0;
+  for (const [ny, nx] of goNeighbors(nb, r, c)) {
+    if (nb[ny][nx] === opp) {
+      const g = goGroup(nb, ny, nx);
+      if (!g.libs.length) { g.stones.forEach(([y, x]) => { nb[y][x] = 0; }); captured += g.stones.length; }
+    }
+  }
+  const mine = goGroup(nb, r, c);
+  if (!mine.libs.length) return { ok: false, msg: '여기 두면 내 돌이 숨 쉴 곳이 없어요. 다른 칸을 눌러 볼까?' };
+  return { ok: true, board: nb, captured };
+}
+function goLongestLine(b, r, c) {
+  const color = b[r][c]; if (!color) return 0; const n = b.length; let best = 1;
+  for (const [dy, dx] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+    let cnt = 1;
+    for (const sgn of [1, -1]) {
+      let y = r + dy * sgn, x = c + dx * sgn;
+      while (y >= 0 && y < n && x >= 0 && x < n && b[y][x] === color) { cnt += 1; y += dy * sgn; x += dx * sgn; }
+    }
+    if (cnt > best) best = cnt;
+  }
+  return best;
+}
+function goAIMove(b, color, level) {
+  const n = b.length, opp = 3 - color;
+  const cand = [];
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    if (b[r][c] !== 0) continue;
+    const res = goPlay(b, r, c, color);
+    if (!res.ok) continue;
+    let score = 1;
+    if (res.captured > 0) score += 1000 + res.captured * 20;
+    const line = goLongestLine(res.board, r, c);
+    if (line >= 4) score += 400 + line * 40;
+    // 상대가 여기 두면 잡는지 (막기)
+    const oppRes = goPlay(b, r, c, opp);
+    if (oppRes.ok && oppRes.captured > 0) score += 600 + oppRes.captured * 20;
+    for (const [ny, nx] of goNeighbors(b, r, c)) {
+      if (b[ny][nx] === opp) score += 8;
+      if (b[ny][nx] === color) score += 5;
+    }
+    score += (n - Math.abs(r - (n - 1) / 2) - Math.abs(c - (n - 1) / 2)) * 1.5;
+    cand.push({ r, c, score });
+  }
+  if (!cand.length) return null;
+  cand.sort((a, b2) => b2.score - a.score);
+  const top = cand.filter(x => x.score >= cand[0].score * 0.9).slice(0, level >= 7 ? 2 : 3);
+  const pick = top[Math.floor(Math.random() * top.length)];
+  return [pick.r, pick.c];
+}
+function initGo() {
+  play = { kind: 'go', mode: 'puzzle', age: curAge(), size: 5, stage: 0, hint: false, msg: '', msgKind: '', done: false, board: goNewBoard(5), last: null, hist: [], turn: 1, cap: { 1: 0, 2: 0 }, aiFor: null, aiTurn: false };
+  if (play.age >= 6) { play.mode = 'ai'; play.size = play.age >= 7 ? 7 : 5; }
+  goResetBoard();
+}
+function goLoadPuzzle() {
+  const p = GO_PUZZLES[play.stage];
+  const b = goNewBoard(5);
+  p.white.forEach(([r, c]) => { b[r][c] = 2; });
+  p.black.forEach(([r, c]) => { b[r][c] = 1; });
+  play.board = b; play.last = null; play.done = false; play.hint = false; play.msg = ''; play.msgKind = '';
+}
+function goResetBoard() {
+  if (play.mode === 'puzzle') { goLoadPuzzle(); return; }
+  if (play.mode === 'ai') {
+    play.size = play.age >= 7 ? 7 : 5;
+    play.board = goNewBoard(play.size); play.turn = 1; play.last = null; play.hist = []; play.cap = { 1: 0, 2: 0 };
+    play.done = false; play.msg = '내가 흑이에요. 빈 칸을 눌러 돌을 놓아요.'; play.msgKind = ''; play.aiTurn = false;
+    return;
+  }
+  play.board = goNewBoard(play.size); play.turn = 1; play.last = null; play.hist = []; play.cap = { 1: 0, 2: 0 };
+  play.done = false; play.msg = ''; play.msgKind = '';
+}
+function goPlace(r, c) {
+  if (!play || play.kind !== 'go' || play.done || play.aiTurn) return;
+  if (play.mode === 'puzzle') {
+    const p = GO_PUZZLES[play.stage];
+    if (r === p.answer[0] && c === p.answer[1]) {
+      const res = goPlay(play.board, r, c, 1);
+      if (res.ok) {
+        play.board = res.board; play.last = [r, c]; play.done = true;
+        play.msg = `잡았다! 흰 돌 ${res.captured}개를 잡았어요.`; play.msgKind = 'ok'; sfx('ok');
+      }
+    } else {
+      play.msg = '여기 말고 다른 칸을 눌러 볼까? 흰 돌이 숨 쉴 수 있는 빈 칸을 막아야 해요.'; play.msgKind = 'no'; sfx('no');
+    }
+    return;
+  }
+  const color = play.mode === 'ai' ? 1 : play.turn;
+  if (play.mode === 'duo') play.hist.push({ board: play.board.map(x => x.slice()), cap: { 1: play.cap[1], 2: play.cap[2] }, turn: play.turn, last: play.last, msg: play.msg, done: play.done });
+  const res = goPlay(play.board, r, c, color);
+  if (!res.ok) { play.msg = res.msg; play.msgKind = 'no'; sfx('no'); return; }
+  play.board = res.board; play.last = [r, c]; play.cap[color] += res.captured;
+  if (res.captured > 0) { play.msg = `${color === 1 ? '흑' : '백'}이(가) 돌 ${res.captured}개를 잡았어요!`; play.msgKind = 'ok'; sfx('ok'); }
+  else { play.msg = ''; play.msgKind = ''; sfx('ok'); }
+  const line = goLongestLine(play.board, r, c);
+  const who = color === 1 ? '흑' : '백';
+  if (line >= 5) { play.done = true; play.winner = color; play.msg = `${who}, 5목 완성! ${play.mode === 'duo' ? (color === 1 ? '1번 별님' : '2번 달님') + ' 승리!' : '내가 이겼어요!'}`; play.msgKind = 'ok'; sfx('ok'); return; }
+  if (play.cap[color] >= 5) { play.done = true; play.winner = color; play.msg = `${who}, 돌 5개를 잡았어요! ${play.mode === 'duo' ? (color === 1 ? '1번 별님' : '2번 달님') + ' 승리!' : '내가 이겼어요!'}`; play.msgKind = 'ok'; sfx('ok'); return; }
+  if (play.mode === 'duo') {
+    play.turn = play.turn === 1 ? 2 : 1;
+    return;
+  }
+  // AI 응답
+  play.aiTurn = true; play.msg = '로봇이 생각하고 있어요…';
+  setTimeout(() => {
+    if (!play || play.kind !== 'go' || play.mode !== 'ai' || play.done) { if (play) play.aiTurn = false; return; }
+    const mv = goAIMove(play.board, 2, play.age);
+    if (mv) {
+      const r2 = goPlay(play.board, mv[0], mv[1], 2);
+      if (r2.ok) {
+        play.board = r2.board; play.last = mv; play.cap[2] += r2.captured;
+        if (r2.captured > 0) { play.msg = `로봇이 돌 ${r2.captured}개를 잡았어요. 내 돌을 지켜요!`; play.msgKind = 'no'; }
+        else { play.msg = '로봇이 돌을 놓았어요. 내 차례!'; play.msgKind = ''; }
+        const l2 = goLongestLine(play.board, mv[0], mv[1]);
+        if (l2 >= 5 || play.cap[2] >= 5) { play.done = true; play.winner = 2; play.msg = '로봇이 이겼어요. 다시 한 번 도전해 볼까요?'; play.msgKind = 'no'; sfx('no'); }
+      }
+    }
+    play.aiTurn = false;
+    if (play && play.kind === 'go') renderPlay();
+  }, 520);
+  play.turn = 1;
+}
+function goUndo() {
+  if (!play || play.kind !== 'go') return;
+  if (play.mode === 'duo') {
+    if (!play.hist.length) { play.msg = '되돌릴 수가 없어요.'; play.msgKind = ''; return; }
+    const h = play.hist.pop();
+    play.board = h.board; play.cap = h.cap; play.turn = h.turn; play.last = h.last; play.done = h.done; play.msg = '한 수 되돌렸어요.'; play.msgKind = '';
+  } else if (play.mode === 'ai') {
+    play.msg = 'AI 대결에서는 한 수 무르기를 할 수 없어요. 다시 두기를 눌러 새로 시작해요.'; play.msgKind = '';
+  } else {
+    play.msg = '퍼즐은 힌트를 눌러 볼까요?'; play.msgKind = '';
+  }
+}
+function goPass() {
+  if (!play || play.kind !== 'go' || play.mode !== 'duo' || play.done) return;
+  play.hist.push({ board: play.board.map(x => x.slice()), cap: { 1: play.cap[1], 2: play.cap[2] }, turn: play.turn, last: play.last, msg: play.msg, done: play.done });
+  play.turn = play.turn === 1 ? 2 : 1;
+  play.msg = `${play.turn === 1 ? '1번 별님' : '2번 달님'} 차례로 넘어갔어요.`; play.msgKind = '';
+}
+
+/* ---------- 미니 체스 ---------- */
+function chessPuzzle(stage, age) {
+  const pz = CHESS_PUZZLES[stage];
+  return { piece: pz.piece, glyph: pz.glyph, name: pz.name, how: pz.how, tip: pz.tip, start: pz.start, stars: pz.stars.map(s => s.slice()), rocks: age >= 6 ? pz.rocks.map(s => s.slice()) : [] };
+}
+function chessMoves(pz, pos) {
+  const s = 5, out = [], [r, c] = pos;
+  const blocked = (y, x) => pz.rocks.some(k => k[0] === y && k[1] === x);
+  if (pz.piece === 'rook') {
+    for (const [dy, dx] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { let y = r + dy, x = c + dx; while (y >= 0 && y < s && x >= 0 && x < s) { if (blocked(y, x)) break; out.push([y, x]); y += dy; x += dx; } }
+  } else if (pz.piece === 'bishop') {
+    for (const [dy, dx] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { let y = r + dy, x = c + dx; while (y >= 0 && y < s && x >= 0 && x < s) { if (blocked(y, x)) break; out.push([y, x]); y += dy; x += dx; } }
+  } else if (pz.piece === 'knight') {
+    for (const [dy, dx] of [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]]) { const y = r + dy, x = c + dx; if (y >= 0 && y < s && x >= 0 && x < s && !blocked(y, x)) out.push([y, x]); }
+  } else if (pz.piece === 'king') {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dy && !dx) continue; const y = r + dy, x = c + dx; if (y >= 0 && y < s && x >= 0 && x < s && !blocked(y, x)) out.push([y, x]); }
+  }
+  return out;
+}
+function initChess() {
+  play = { kind: 'chess', age: curAge(), stage: 0, puzzle: null, pos: [0, 0], stars: [], collected: 0, moves: [], done: false, stageDone: false, msg: '', msgKind: '' };
+  chessLoad(0);
+}
+function chessLoad(stage) {
+  const pz = chessPuzzle(Math.max(0, Math.min(CHESS_PUZZLES.length - 1, stage)), play.age);
+  play.stage = stage; play.puzzle = pz; play.pos = pz.start.slice(); play.stars = pz.stars.map(s => s.slice());
+  play.collected = 0; play.done = false; play.stageDone = false; play.msg = `${pz.name}: ${pz.how} 빛나는 칸을 눌러 별을 모아요.`; play.msgKind = '';
+  play.moves = chessMoves(pz, play.pos);
+}
+function chessTap(r, c) {
+  if (!play || play.kind !== 'chess' || play.done) return;
+  if (play.stageDone) return;
+  const ok = play.moves.some(m => m[0] === r && m[1] === c);
+  if (!ok) { play.msg = '여기 말고 빛나는 칸을 눌러 볼까?'; play.msgKind = 'no'; sfx('no'); return; }
+  play.pos = [r, c];
+  const hit = play.stars.findIndex(s => s[0] === r && s[1] === c);
+  if (hit >= 0) { play.stars.splice(hit, 1); play.collected += 1; sfx('ok'); }
+  play.moves = chessMoves(play.puzzle, play.pos);
+  if (!play.stars.length) {
+    play.stageDone = true;
+    play.msg = play.stage === CHESS_PUZZLES.length - 1 ? '별을 다 모았어요! 4단계 퍼즐을 모두 완성했어요. 🎉' : '별을 다 모았어요! 다음 단계에 도전해 볼까요?';
+    play.msgKind = 'ok';
+    if (play.stage === CHESS_PUZZLES.length - 1) play.done = true;
+  } else { play.msg = '별을 먹었어요! 남은 별 ' + play.stars.length + '개'; play.msgKind = 'ok'; }
+}
+
+
+/* ============================================================
+   v3 — 생각 놀이 화면 (스도쿠 · 바둑 · 체스)
+   ============================================================ */
+let micRec = null, micListening = false;
+function stopMic() {
+  try { if (micRec) { if (micRec.abort) micRec.abort(); else if (micRec.stop) micRec.stop(); } } catch (e) { /* ignore */ }
+  micRec = null; micListening = false;
+  updateMicBtns();
+}
+function updateMicBtns() {
+  document.querySelectorAll('.mic-btn').forEach(b => {
+    b.classList.toggle('listening', micListening);
+    if (!b.dataset.label) b.dataset.label = b.textContent;
+    b.textContent = micListening ? '🎤 듣는 중… (눌러서 멈추기)' : b.dataset.label;
+  });
+}
+function setMakerNote(msg) {
+  const el = document.getElementById('makerNote'); if (el) el.textContent = msg || '';
+}
+function playTabs(active) {
+  const items = [['sudoku', '🔢 스도쿠'], ['go', '⚫ 바둑'], ['chess', '♞ 체스'], ['creator', '✏️ 이야기']];
+  const title = active === 'sudoku' ? '4×4 스도쿠' : active === 'go' ? '미니 바둑' : active === 'chess' ? '미니 체스' : '내가 만드는 이야기';
+  return `<header class="play-head">
+    <button class="icon-btn" data-act="play-close" aria-label="닫기">${ic('x')}</button>
+    <div class="play-title"><span class="badge b-m">생각 놀이</span><b>${title}</b></div>
+    <span class="ls-count">${LEARNERS[learner]}</span>
+  </header>
+  <div class="g-tabs" role="tablist">${items.map(([id, label]) => `<button class="c-tab ${active === id ? 'on' : ''}" data-act="open-play" data-play="${id}" role="tab" aria-selected="${active === id}">${label}</button>`).join('')}</div>`;
+}
+function openPlay(kind) {
+  stopSpeak(); stopMic();
+  if (kind === 'sudoku') initSudoku(curAge());
+  else if (kind === 'go') initGo();
+  else if (kind === 'chess') initChess();
+  else play = { kind: 'creator', tab: 'create', wizard: null, editing: null, editPage: 0, albumOpen: null, albumAdding: false, albumDraft: '', diaryEdit: null };
+  const el = document.getElementById('play');
+  el.classList.add('open'); el.scrollTop = 0;
+  renderPlay();
+}
+function closePlay() {
+  stopMic(); stopSpeak();
+  play = null;
+  const el = document.getElementById('play');
+  if (el) { el.innerHTML = ''; el.classList.remove('open'); }
+  render();
+}
+function renderPlay() {
+  const el = document.getElementById('play'); if (!el || !play) return;
+  let html = '';
+  if (play.editing && play.kind === 'creator') {
+    padReg.book = {
+      get: () => { const pg = play && play.editing && play.editing.pages[play.editPage]; return pg ? pg.img : ''; },
+      set: (url) => {
+        if (!play || !play.editing) return;
+        const pg = play.editing.pages[play.editPage]; if (!pg) return;
+        pg.img = url;
+        const tab = document.querySelector(`#play .mb-ptab[data-v="${play.editPage}"]`);
+        if (tab) tab.textContent = `${play.editPage + 1}쪽${url ? ' 🎨' : ''}`;
+      },
+    };
+  }
+  if (play.diaryEdit && play.kind === 'creator') {
+    padReg.diary = {
+      get: () => (play && play.diaryEdit ? play.diaryEdit.img : ''),
+      set: (url) => { if (play && play.diaryEdit) play.diaryEdit.img = url; },
+    };
+  }
+  if (play.kind === 'sudoku') html = sudokuHTML();
+  else if (play.kind === 'go') html = goHTML();
+  else if (play.kind === 'chess') html = chessHTML();
+  else html = creatorHTML();
+  el.innerHTML = `<div class="play-wrap">${html}</div>`;
+  initPads();
+  updateMicBtns();
+  const note = document.getElementById('playNote');
+  if (note && play.note) note.textContent = play.note;
+}
+
+/* ---------- 스도쿠 화면 ---------- */
+function sudokuHTML() {
+  const p = play; const sym = p.sym;
+  const cells = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const v = p.grid[r][c]; const isGiven = p.given[r][c]; const sel = p.sel && p.sel[0] === r && p.sel[1] === c;
+    const cls = ['sud-cell', isGiven ? 'given' : (v >= 0 ? 'user' : 'empty'), sel ? 'sel' : '', r === 1 ? 'bb' : '', c === 1 ? 'rb' : ''].join(' ');
+    cells.push(`<button class="${cls}" data-act="sud-cell" data-r="${r}" data-c="${c}" aria-label="${r + 1}행 ${c + 1}열 ${v >= 0 ? sym[v] : '빈칸'}">${v >= 0 ? `<span class="sud-sym ${p.symType === 'num' ? 'num' : ''}">${sym[v]}</span>` : ''}</button>`);
+  }
+  return `${playTabs('sudoku')}
+  <section class="sud card">
+    <div class="sud-top">
+      <div class="sud-t"><b>${p.age}세 · ${p.symType === 'num' ? '숫자 스도쿠' : '그림 스도쿠'} · 빈칸 ${p.blanks}개</b><span>가로줄과 세로줄, 2×2 칸에 같은 ${p.symType === 'num' ? '숫자' : '그림'}이 한 번씩만 들어가요.</span></div>
+      <div class="seg" role="group" aria-label="난이도">
+        ${[5, 6, 7].map(a => `<button class="seg-btn ${p.age === a ? 'on' : ''}" data-act="sud-new" data-age="${a}" aria-pressed="${p.age === a}">${a}세</button>`).join('')}
+      </div>
+    </div>
+    <div class="sud-grid" role="group" aria-label="스도쿠 판">${cells.join('')}</div>
+    <div class="sud-pal">
+      <div class="sud-syms" role="group" aria-label="그림 고르기">
+        ${sym.map((s, i) => `<button class="sud-symbtn ${p.symSel === i ? 'on' : ''}" data-act="sud-sym" data-i="${i}" aria-pressed="${p.symSel === i}" aria-label="${p.symType === 'num' ? s : s}"><span class="${p.symType === 'num' ? 'num' : ''}">${s}</span></button>`).join('')}
+      </div>
+      <button class="btn" data-act="sud-hint">💡 힌트</button>
+      <button class="btn" data-act="sud-new" data-age="${p.age}">🔄 새 퍼즐</button>
+    </div>
+    <div class="sud-msg ${p.msgKind}" role="status" aria-live="polite">${esc(p.msg)}</div>
+    ${p.done ? `<div class="sud-done"><div class="sud-stamp">${ic('award')}</div><div class="sud-done-t"><b>완성 도장 획득!</b><span>${p.age}세 ${p.symType === 'num' ? '숫자' : '그림'} 스도쿠를 모두 채웠어요${p.hints ? ` (힌트 ${p.hints}번)` : ''}.</span></div><button class="btn primary big" data-act="sud-new" data-age="${p.age}">새 퍼즐 풀기 ${ic('arrow', 'sm')}</button></div>` : ''}
+  </section>`;
+}
+
+/* ---------- 바둑 화면 ---------- */
+function goBoardSVG(p) {
+  const n = p.board.length; const gap = n === 5 ? 64 : 52; const pad = 34; const inner = (n - 1) * gap; const W = inner + pad * 2; const off = 8;
+  const at = (i) => pad + i * gap;
+  let s = `<svg class="go-svg" viewBox="${-off} ${-off} ${W + off * 2} ${W + off * 2}" role="img" aria-label="미니 바둑판">`;
+  s += `<rect x="${-off + 4}" y="${-off + 4}" width="${W + off * 2 - 8}" height="${W + off * 2 - 8}" rx="18" fill="#FBF7EE" stroke="#E6D9C2" stroke-width="2"/>`;
+  for (let i = 0; i < n; i++) s += `<line x1="${at(0)}" y1="${at(i)}" x2="${at(n - 1)}" y2="${at(i)}" stroke="#CDBDA0" stroke-width="2"/><line x1="${at(i)}" y1="${at(0)}" x2="${at(i)}" y2="${at(n - 1)}" stroke="#CDBDA0" stroke-width="2"/>`;
+  const starP = n === 5 ? [[2, 2]] : [[2, 2], [2, 4], [4, 2], [4, 4]];
+  starP.forEach(([r, c]) => { s += `<circle cx="${at(c)}" cy="${at(r)}" r="4.5" fill="#B9A57E"/>`; });
+  if (p.mode === 'puzzle' && p.hint && !p.done) { const a = GO_PUZZLES[p.stage].answer; s += `<circle cx="${at(a[1])}" cy="${at(a[0])}" r="${gap * 0.42}" fill="none" stroke="#1D4ED8" stroke-width="5" class="go-ring"/>`; }
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    const v = p.board[r][c]; const x = at(c), y = at(r); const R = gap * 0.38;
+    if (v === 1) s += `<circle cx="${x}" cy="${y}" r="${R}" fill="#1F2937"/><circle cx="${(x - R * 0.3).toFixed(1)}" cy="${(y - R * 0.32).toFixed(1)}" r="${(R * 0.24).toFixed(1)}" fill="#FFFFFF" opacity=".2"/>`;
+    else if (v === 2) s += `<circle cx="${x}" cy="${y}" r="${R}" fill="#FFFFFF" stroke="#94A3B8" stroke-width="2.5"/><circle cx="${(x - R * 0.3).toFixed(1)}" cy="${(y - R * 0.32).toFixed(1)}" r="${(R * 0.2).toFixed(1)}" fill="#E2E8F0"/>`;
+  }
+  if (p.last && p.board[p.last[0]] && p.board[p.last[0]][p.last[1]]) s += `<circle cx="${at(p.last[1])}" cy="${at(p.last[0])}" r="6" fill="${p.board[p.last[0]][p.last[1]] === 1 ? '#FDE68A' : '#1D4ED8'}"/>`;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) s += `<rect class="go-hit" x="${at(c) - gap / 2}" y="${at(r) - gap / 2}" width="${gap}" height="${gap}" fill="transparent" data-act="go-place" data-r="${r}" data-c="${c}"/>`;
+  return s + '</svg>';
+}
+function goHTML() {
+  const p = play;
+  const modes = `<div class="go-modes seg" role="group" aria-label="바둑 모드">
+      <button class="seg-btn ${p.mode === 'puzzle' ? 'on' : ''}" data-act="go-mode" data-v="puzzle" aria-pressed="${p.mode === 'puzzle'}">따먹기 퍼즐</button>
+      <button class="seg-btn ${p.mode === 'ai' ? 'on' : ''}" data-act="go-mode" data-v="ai" aria-pressed="${p.mode === 'ai'}">AI와 두기</button>
+      <button class="seg-btn ${p.mode === 'duo' ? 'on' : ''}" data-act="go-mode" data-v="duo" aria-pressed="${p.mode === 'duo'}">2인 대결</button>
+    </div>`;
+  let top = '';
+  let controls = '';
+  if (p.mode === 'puzzle') {
+    top = `<div class="go-info"><b>따먹기 퍼즐 ${p.stage + 1} / ${GO_PUZZLES.length}</b><span>흰 돌이 숨 쉴 수 있는 마지막 빈 칸을 막아 잡아요. 시간 제한 없어요.</span></div>
+      <div class="go-stages">${GO_PUZZLES.map((_, i) => `<button class="chip ${p.stage === i ? 'on' : ''}" data-act="go-stage" data-v="${i}">${i + 1}</button>`).join('')}</div>`;
+    controls = `<button class="btn" data-act="go-hint">${p.hint ? '💡 힌트 끄기' : '💡 힌트 보기'}</button><button class="btn" data-act="go-reset">🔄 이 퍼즐 다시</button>`;
+  } else if (p.mode === 'ai') {
+    top = `<div class="go-info"><b>AI와 두기 · ${p.size}×${p.size} · 내가 흑 ${ic('star', 'sm')}</b><span>5목을 잇거나 돌 5개를 잡으면 이겨요. 로봇은 쉽게 둬요.</span></div>
+      <div class="go-caps"><span><i class="go-dot black sm"></i> 내가 잡은 돌 <b>${p.cap[1]}</b></span><span><i class="go-dot white sm"></i> 로봇이 잡은 돌 <b>${p.cap[2]}</b></span></div>`;
+    controls = `<button class="btn" data-act="go-reset">🔄 다시 두기</button>`;
+  } else {
+    top = `<div class="go-turn ${p.turn === 1 ? 'black' : 'white'}">
+        <span class="go-dot ${p.turn === 1 ? 'black' : 'white'}"></span>
+        <div class="go-turn-t"><b>지금 차례 · ${p.turn === 1 ? '1번 별님' : '2번 달님'} (${p.turn === 1 ? '흑' : '백'})</b><span>같은 태블릿에서 번갈아 두는 오프라인 2인 대결이에요</span></div>
+      </div>
+      <div class="go-caps">
+        <span><i class="go-dot black sm"></i> 1번 별님(흑) 잡은 돌 <b>${p.cap[1]}</b></span>
+        <span><i class="go-dot white sm"></i> 2번 달님(백) 잡은 돌 <b>${p.cap[2]}</b></span>
+      </div>
+      <div class="go-size-row"><span>판 크기</span><div class="seg" role="group" aria-label="판 크기"><button class="seg-btn ${p.size === 5 ? 'on' : ''}" data-act="go-size" data-v="5">5×5</button><button class="seg-btn ${p.size === 7 ? 'on' : ''}" data-act="go-size" data-v="7">7×7</button></div></div>`;
+    controls = `<button class="btn" data-act="go-undo">↩ 한 수 무르기</button><button class="btn" data-act="go-pass">⏭ 한 수 쉬기</button><button class="btn" data-act="go-reset">🔄 다시 두기</button>`;
+  }
+  const banner = p.done ? `<div class="go-banner">
+      <b>${esc(p.msg)}</b>
+      <span>${p.mode === 'puzzle' ? (p.stage < GO_PUZZLES.length - 1 ? '다음 퍼즐에 도전해 볼까요?' : '잡기 퍼즐 3단계를 모두 완성했어요!') : (p.mode === 'duo' ? '한 판 더 어때요?' : '다시 도전해 볼까요?')}</span>
+      ${p.mode === 'puzzle' ? `<button class="btn primary big" data-act="go-next">${p.stage < GO_PUZZLES.length - 1 ? '다음 퍼즐' : '처음부터 다시'} ${ic('arrow', 'sm')}</button>` : `<button class="btn primary big" data-act="go-reset">다시 두기</button>`}
+    </div>` : '';
+  return `${playTabs('go')}
+  <section class="go card">
+    ${modes}
+    ${top}
+    <div class="go-board-wrap">${goBoardSVG(p)}</div>
+    <div class="go-msg ${p.msgKind}" role="status" aria-live="polite">${esc(p.msg)}</div>
+    ${banner}
+    <div class="go-ctrls">${controls}</div>
+  </section>`;
+}
+
+/* ---------- 체스 화면 ---------- */
+function chessBoardSVG(p) {
+  const gap = 62, pad = 36, inner = 4 * gap, W = inner + pad * 2, off = 6; const at = (i) => pad + i * gap;
+  let s = `<svg class="ch-svg" viewBox="${-off} ${-off} ${W + off * 2} ${W + off * 2}" role="img" aria-label="미니 체스판">`;
+  s += `<rect x="${-off + 4}" y="${-off + 4}" width="${W + off * 2 - 8}" height="${W + off * 2 - 8}" rx="18" fill="#FFFFFF" stroke="#E6E8EC" stroke-width="2"/>`;
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) if ((r + c) % 2 === 1) s += `<rect x="${at(c) - gap / 2}" y="${at(r) - gap / 2}" width="${gap}" height="${gap}" fill="#F4F7FC"/>`;
+  for (let i = 0; i < 5; i++) s += `<line x1="${at(0)}" y1="${at(i)}" x2="${at(4)}" y2="${at(i)}" stroke="#E6E8EC" stroke-width="2"/><line x1="${at(i)}" y1="${at(0)}" x2="${at(i)}" y2="${at(4)}" stroke="#E6E8EC" stroke-width="2"/>`;
+  p.moves.forEach(([r, c]) => { s += `<circle cx="${at(c)}" cy="${at(r)}" r="${gap * 0.19}" fill="#1D4ED8" opacity=".82" class="ch-glow"/>`; });
+  p.puzzle.rocks.forEach(([r, c]) => { s += `<circle cx="${at(c)}" cy="${at(r)}" r="${gap * 0.3}" fill="#CBD5E1"/><circle cx="${at(c) - 7}" cy="${at(r) - 7}" r="7" fill="#E2E8F0"/>`; });
+  p.stars.forEach(([r, c]) => { s += `<text x="${at(c)}" y="${at(r) + 12}" text-anchor="middle" font-size="36" fill="#F59E0B">⭐</text>`; });
+  const pr = p.pos[0], pc = p.pos[1];
+  s += `<circle cx="${at(pc)}" cy="${at(pr)}" r="${gap * 0.4}" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="3"/>`;
+  s += `<text x="${at(pc)}" y="${at(pr) + 15}" text-anchor="middle" font-size="44" fill="#1D4ED8" font-family="'DejaVu Sans', 'Noto Sans Symbols 2', 'Segoe UI Symbol', serif">${p.puzzle.glyph}</text>`;
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) s += `<rect class="ch-hit" x="${at(c) - gap / 2}" y="${at(r) - gap / 2}" width="${gap}" height="${gap}" fill="transparent" data-act="ch-cell" data-r="${r}" data-c="${c}"/>`;
+  return s + '</svg>';
+}
+function chessHTML() {
+  const p = play;
+  const total = p.collected + p.stars.length;
+  return `${playTabs('chess')}
+  <section class="ch card">
+    <div class="ch-top">
+      <div class="ch-t"><b>${p.stage + 1} / ${CHESS_PUZZLES.length} · ${p.puzzle.name} ${p.puzzle.glyph}</b><span>${p.puzzle.how} 빛나는 칸으로 별을 모아요. 글을 몰라도 1초면 알 수 있어요!</span></div>
+      <button class="btn sm" data-act="speak" data-say="${enc(p.puzzle.tip)}" data-lang="ko-KR">${ic('speaker', 'sm')} 설명 듣기</button>
+    </div>
+    <div class="ch-stages">${CHESS_PUZZLES.map((z, i) => `<button class="chip ${p.stage === i ? 'on' : ''}" data-act="ch-stage" data-v="${i}">${i + 1} ${z.name}</button>`).join('')}</div>
+    <div class="ch-board-wrap">${chessBoardSVG(p)}</div>
+    <div class="ch-status">
+      <span class="ch-stars">⭐ 모은 별 <b>${p.collected}</b> / ${total}</span>
+      <span class="ch-msg ${p.msgKind}" role="status" aria-live="polite">${esc(p.msg)}</span>
+      <button class="btn sm" data-act="ch-restart">🔄 이 단계 다시</button>
+    </div>
+    ${p.stageDone ? `<div class="ch-next"><b>${esc(p.msg)}</b><button class="btn primary big" data-act="ch-next">${p.stage < CHESS_PUZZLES.length - 1 ? '다음 단계' : '처음부터 다시'} ${ic('arrow', 'sm')}</button></div>` : ''}
+  </section>`;
+}
+
+/* ============================================================
+   v3 — 창의력 코너: 내가 만드는 이야기 · 내 그림 앨범 · 그림 일기
+   ============================================================ */
+function creatorHTML() {
+  const c = play;
+  const tabs = [['create', '📖 책 만들기'], ['shelf', '📚 내 책장'], ['album', '🖼 내 그림 앨범'], ['diary', '📒 그림 일기']];
+  let body = '';
+  if (c.tab === 'create') body = c.editing ? bookEditorHTML() : (c.wizard ? wizardHTML() : creatorIntroHTML());
+  else if (c.tab === 'shelf') body = shelfHTML();
+  else if (c.tab === 'album') body = c.albumOpen ? albumDetailHTML() : albumHTML();
+  else body = c.diaryEdit ? diaryEditorHTML() : diaryHTML();
+  return `${playTabs('creator')}
+  <div class="c-tabs" role="tablist">${tabs.map(([id, label]) => `<button class="c-tab ${c.tab === id ? 'on' : ''}" data-act="c-tab" data-v="${id}" role="tab" aria-selected="${c.tab === id}">${label}</button>`).join('')}</div>
+  <div class="c-body">${body}</div>
+  <div class="maker-note" id="makerNote" role="status" aria-live="polite"></div>`;
+}
+function creatorIntroHTML() {
+  const books = getMyBooks(learner);
+  return `<section class="c-hero card">
+    <div class="c-hero-t"><p class="c-kick">주인공 · 장소 · 물건 · 결말을 고르면 이야기가 뚝딱!</p><h2>오늘은 어떤 이야기를 만들까요?</h2><span>골라서 만들고, 직접 그리고 말해서 나만의 그림책을 완성해요.</span></div>
+    <div class="c-hero-e" aria-hidden="true">🐰 🌳 ☂️ ✨</div>
+    <div class="c-actions">
+      <button class="btn primary big" data-act="wiz-start">${ic('play', 'sm')} 새 그림책 만들기</button>
+      ${books.length ? `<button class="btn big" data-act="c-tab" data-v="shelf">📚 내 책장 (${books.length}권)</button>` : ''}
+    </div>
+  </section>
+  <div class="c-mini-row">
+    <button class="c-mini card" data-act="c-tab" data-v="album"><span>🖼</span><b>내 그림 앨범</b><em>스케치북 그림을 찍어 올리고, 같은 그림에 날짜별 새 이야기 붙이기</em><small>${getAlbum(learner).length}장</small></button>
+    <button class="c-mini card" data-act="c-tab" data-v="diary"><span>📒</span><b>그림 일기</b><em>오늘 기분과 그림, 한두 줄 이야기로 오늘을 남겨요</em><small>${getDiary(learner).length}편</small></button>
+  </div>`;
+}
+function wizardHTML() {
+  const w = play.wizard;
+  if (w.step >= 4) {
+    const h = myStoryFind('hero', w.hero), p = myStoryFind('place', w.place), it = myStoryFind('item', w.item), en = myStoryFind('ending', w.ending);
+    const lines = buildStoryPages(w);
+    return `<section class="wiz card">
+      <div class="wiz-head"><button class="btn sm" data-act="wiz-back">← 바꾸기</button><div class="wiz-dots">${MYSTORY_STEPS.map((_, i) => `<i class="past"></i>`).join('')}</div><span class="wiz-kick">준비 완료!</span></div>
+      <h2 class="wiz-q">이야기가 뚝딱 완성됐어요!</h2>
+      <p class="wiz-sub">다음 화면에서 4쪽 그림을 그리고 문장을 다듬을 수 있어요.</p>
+      <div class="wiz-sum"><span>${h.e} ${h.label}</span><span>${p.e} ${p.label}</span><span>${it.e} ${it.label}</span><span>${en.e} ${en.label}</span></div>
+      <div class="wiz-lines">${lines.map((t, i) => `<p><span>${i + 1}쪽</span>${esc(t)}</p>`).join('')}</div>
+      <div class="c-actions">
+        <button class="btn primary big" data-act="wiz-build">✏️ 그림 그리고 문장 다듬기</button>
+        <button class="btn" data-act="wiz-start">🔄 처음부터 다시 고르기</button>
+      </div>
+    </section>`;
+  }
+  const step = MYSTORY_STEPS[w.step]; const opts = MYSTORY_OPTS[step.key]; const chosen = w[step.key];
+  return `<section class="wiz card">
+    <div class="wiz-head">
+      ${w.step > 0 ? `<button class="btn sm" data-act="wiz-back">← 이전</button>` : `<span></span>`}
+      <div class="wiz-dots">${MYSTORY_STEPS.map((_, i) => `<i class="${i === w.step ? 'on' : (i < w.step ? 'past' : '')}"></i>`).join('')}</div>
+      <span class="wiz-kick">${step.kick}</span>
+    </div>
+    <h2 class="wiz-q">${step.q}</h2>
+    <p class="wiz-sub">${step.sub} · 누르면 소리로 이름을 읽어 줘요</p>
+    <div class="wiz-grid">
+      ${opts.map(o => `<button class="wiz-tile ${chosen === o.id ? 'on' : ''}" data-act="wiz-pick" data-v="${o.id}" aria-label="${o.label}">
+        <span class="wiz-e">${o.e}</span><b>${o.label}</b>
+      </button>`).join('')}
+    </div>
+    <div class="wiz-foot"><button class="btn" data-act="speak" data-say="${enc(step.q)}" data-lang="ko-KR">${ic('speaker', 'sm')} 질문 듣기</button></div>
+  </section>`;
+}
+function padHTML(id) {
+  return `<div class="pad" data-pad="${id}">
+    <canvas class="pad-canvas" id="pad-${id}" width="480" height="300" aria-label="그림 그리는 칸"></canvas>
+    <div class="pad-bar">
+      <div class="pad-colors" role="group" aria-label="색 고르기">
+        ${PAD_COLORS.map(c => `<button class="pad-col ${drawTool.color === c.v && drawTool.tool !== 'eraser' ? 'on' : ''}" style="--pc:${c.v}" data-act="pad-color" data-v="${c.v}" aria-label="${c.n} 색"></button>`).join('')}
+      </div>
+      <div class="pad-tools">
+        <button class="pad-tool ${drawTool.tool === 'pen' && drawTool.size === 6 ? 'on' : ''}" data-act="pad-size" data-v="6">얇게</button>
+        <button class="pad-tool ${drawTool.tool === 'pen' && drawTool.size === 14 ? 'on' : ''}" data-act="pad-size" data-v="14">굵게</button>
+        <button class="pad-tool ${drawTool.tool === 'eraser' ? 'on' : ''}" data-act="pad-tool" data-v="eraser">지우개</button>
+        <button class="pad-tool" data-act="pad-undo">↶ 되돌리기</button>
+        <button class="pad-tool" data-act="pad-clear">모두 지우기</button>
+      </div>
+    </div>
+  </div>`;
+}
+function bookEditorHTML() {
+  const ed = play.editing; const pi = play.editPage; const pg = ed.pages[pi];
+  return `<div class="mb-head">
+      <button class="btn sm" data-act="mb-exit">← 내 책장</button>
+      <label class="mb-title-lab"><span>책 제목</span><input id="mbTitle" class="mb-title-in" type="text" maxlength="30" value="${esc(ed.title)}" aria-label="책 제목"></label>
+    </div>
+    <div class="mb-pages">${ed.pages.map((p, i) => `<button class="mb-ptab ${i === pi ? 'on' : ''}" data-act="mb-page" data-v="${i}" aria-pressed="${i === pi}">${i + 1}쪽${p.img ? ' 🎨' : ''}</button>`).join('')}</div>
+    <div class="mb-editor">
+      <div class="mb-draw">
+        <div class="mb-draw-h"><b>${pi + 1}쪽 그림 그리기</b><span>손가락이나 펜으로 그려요</span></div>
+        ${padHTML('book')}
+      </div>
+      <div class="mb-write">
+        <label class="mb-lab" for="mbText">${pi + 1}쪽 이야기</label>
+        <div class="mb-mic-row">
+          <input id="mbText" class="mb-text-in" type="text" maxlength="90" placeholder="이 쪽에 어떤 일이 일어났나요?" value="${esc(pg.text)}">
+          <button class="btn mic-btn" data-act="mic" data-target="mb">🎤 말해서 쓰기</button>
+        </div>
+        <p class="mb-tip">그림을 안 그려도 돼요! 그림이 없으면 이야기에 맞춰 그림이 대신 나와요.</p>
+        <div class="mb-nav">
+          <button class="btn" data-act="mb-page" data-v="${Math.max(0, pi - 1)}" ${pi === 0 ? 'disabled' : ''}>← 이전 쪽</button>
+          <button class="btn" data-act="mb-page" data-v="${Math.min(ed.pages.length - 1, pi + 1)}" ${pi === ed.pages.length - 1 ? 'disabled' : ''}>다음 쪽 →</button>
+        </div>
+        <div class="mb-saved-state ${ed.saved ? 'on' : ''}">${ed.saved ? ic('check', 'sm') + ' 내 책장에 저장됨' : '아직 저장 전이에요'}</div>
+      </div>
+    </div>
+    <div class="mb-actions">
+      <button class="btn primary big" data-act="mb-save-read">${ic('play', 'sm')} 저장하고 읽어 주기</button>
+      <button class="btn big" data-act="mb-save">${ic('book', 'sm')} 내 책장에 저장</button>
+    </div>`;
+}
+function shelfHTML() {
+  const books = getMyBooks(learner);
+  return `<div class="sh-head">
+      <div><b>내 책장</b><span>${books.length} / ${LIMIT.mybooks}권 · 최대 ${LIMIT.mybooks}권까지 보관해요</span></div>
+      <button class="btn primary" data-act="wiz-start">＋ 새 그림책 만들기</button>
+    </div>
+    ${books.length ? `<div class="sh-grid">${books.map(b => `<article class="sh-card card">
+      <button class="sh-open" data-act="mb-read" data-id="${b.id}" aria-label="${esc(b.title)} 읽어 주기">
+        <span class="sh-thumb">${b.pages && b.pages[0] && b.pages[0].img ? `<img src="${b.pages[0].img}" alt="">` : `<span class="sh-emoji">${b.emoji || '📖'}</span>`}</span>
+        <span class="sh-meta"><b>${esc(b.title)}</b><span>${esc(b.date || '')} · ${(b.pages || []).length}쪽</span></span>
+      </button>
+      <div class="sh-btns">
+        <button class="btn sm primary" data-act="mb-read" data-id="${b.id}">${ic('play', 'sm')} 읽어 주기</button>
+        <button class="btn sm" data-act="mb-edit" data-id="${b.id}">고치기</button>
+        <button class="btn sm" data-act="mb-del" data-id="${b.id}">삭제</button>
+      </div>
+    </article>`).join('')}</div>` : `<div class="card empty-card">아직 만든 책이 없어요. <b>새 그림책 만들기</b>로 첫 이야기를 만들어 봐요!</div>`}`;
+}
+function albumHTML() {
+  const items = getAlbum(learner);
+  return `<div class="al-head">
+      <div><b>내 그림 앨범</b><span>${items.length} / ${LIMIT.album}장 · 스케치북에 그린 그림을 찍어 올려요</span></div>
+      <label class="btn primary file-btn">📷 그림 찍어 올리기<input type="file" accept="image/*" capture="environment" id="albumFile" class="file-in" aria-label="그림 사진 찍기 또는 올리기"></label>
+    </div>
+    <p class="al-tip">같은 그림도 오늘과 내일 이야기가 달라요. 그림을 누르면 <b>날짜별 새 이야기</b>를 붙일 수 있어요.</p>
+    ${items.length ? `<div class="al-grid">${items.map(it => `<button class="al-card card" data-act="al-open" data-id="${it.id}">
+      <span class="al-img"><img src="${it.img}" alt="그린 그림"></span>
+      <span class="al-meta"><b>${esc(it.date || '')}</b><span>이야기 ${(it.stories || []).length}개</span></span>
+    </button>`).join('')}</div>` : `<div class="card empty-card">아직 앨범이 비어 있어요. 스케치북 그림을 사진으로 찍어 올려 보세요!</div>`}`;
+}
+function albumDetailHTML() {
+  const it = getAlbum(learner).find(x => x.id === play.albumOpen);
+  if (!it) { play.albumOpen = null; return albumHTML(); }
+  const stories = it.stories || [];
+  return `<button class="btn sm" data-act="al-back">← 앨범</button>
+    <section class="ad card">
+      <div class="ad-img"><img src="${it.img}" alt="그린 그림"></div>
+      <div class="ad-side">
+        <p class="ad-date">${esc(it.date || '')}에 그린 그림</p>
+        <button class="btn primary big" data-act="al-newstory">＋ 오늘의 새 이야기 붙이기</button>
+        ${play.albumAdding ? `<div class="ad-add">
+          <div class="mb-mic-row"><input id="albStoryText" class="mb-text-in" type="text" maxlength="120" placeholder="오늘 이 그림을 보고 어떤 이야기가 떠올랐나요?" value="${esc(play.albumDraft || '')}">
+          <button class="btn mic-btn" data-act="mic" data-target="album">🎤 말해서 쓰기</button></div>
+          <div class="ad-add-btns"><button class="btn primary" data-act="al-save-story">이야기 붙이기</button><button class="btn" data-act="al-cancel-story">취소</button></div>
+        </div>` : ''}
+        <span class="ad-del"><button class="btn sm" data-act="al-del" data-id="${it.id}">이 그림 삭제</button></span>
+      </div>
+    </section>
+    <section class="ad-stories">
+      <div class="sec"><h2>이 그림에 붙인 이야기</h2><span>${stories.length}개 · 날짜마다 새 이야기를 쌓아요</span></div>
+      ${stories.length ? stories.map((s, i) => `<article class="ad-story card">
+        <div class="ad-s-head"><b>${esc(s.date || '')}</b><span class="ad-s-ops">
+          <button class="btn sm" data-act="al-say" data-i="${i}">${ic('speaker', 'sm')} 읽어 주기</button>
+          <button class="btn sm" data-act="al-story-del" data-i="${i}">삭제</button></span></div>
+        <p>${esc(s.text || '')}</p>
+      </article>`).join('') : `<div class="card empty-card">아직 붙인 이야기가 없어요. [+ 오늘의 새 이야기 붙이기]를 눌러 보세요!</div>`}
+    </section>`;
+}
+function diaryHTML() {
+  const items = getDiary(learner);
+  return `<div class="dy-head">
+      <div><b>그림 일기</b><span>${items.length} / ${LIMIT.diary}편 · 오늘의 기분과 그림, 한두 줄 이야기</span></div>
+      <button class="btn primary" data-act="dy-new">＋ 오늘 일기 쓰기</button>
+    </div>
+    ${items.length ? `<div class="dy-timeline">${items.map((d, i) => `<article class="dy-card card">
+      <div class="dy-top">
+        <span class="dy-mood">${d.moodE || '😊'} ${esc(d.moodLabel || '')}</span>
+        <b>${esc(d.date || '')}</b>
+        <span class="dy-ops"><button class="btn sm" data-act="dy-say" data-i="${i}">${ic('speaker', 'sm')} 읽어 주기</button><button class="btn sm" data-act="dy-del" data-i="${i}">삭제</button></span>
+      </div>
+      ${d.img ? `<div class="dy-img"><img src="${d.img}" alt="일기 그림"></div>` : ''}
+      <p class="dy-text">${esc(d.text || '')}</p>
+    </article>`).join('')}</div>` : `<div class="card empty-card">아직 쓴 그림 일기가 없어요. 오늘 기분과 그림을 일기로 남겨 보세요!</div>`}`;
+}
+function diaryEditorHTML() {
+  const d = play.diaryEdit;
+  return `<div class="dy-e-head"><button class="btn sm" data-act="dy-cancel">← 그림 일기</button><b>${fmtDate(new Date())} 그림 일기</b></div>
+    <section class="dy-ed card">
+      <div class="dy-row"><span class="dy-lab">오늘 기분은?</span>
+        <div class="dy-moods">${DIARY_MOODS.map(m => `<button class="dy-mood-btn ${d.mood === m.id ? 'on' : ''}" data-act="dy-mood" data-v="${m.id}" aria-pressed="${d.mood === m.id}"><span>${m.e}</span><b>${m.label}</b></button>`).join('')}</div>
+      </div>
+      <div class="dy-row"><span class="dy-lab">오늘 그림</span>
+        <div class="dy-pic-row">
+          <span class="dy-pic-hint">🎨 아래에 직접 그리거나</span>
+          <label class="btn sm file-btn">📷 사진 올리기<input type="file" accept="image/*" capture="environment" id="diaryFile" class="file-in" aria-label="일기 그림 사진 올리기"></label>
+          <span class="dy-pic-hint">사진 위에 더 그려도 돼요</span>
+        </div>
+        ${padHTML('diary')}
+      </div>
+      <div class="dy-row"><span class="dy-lab">오늘 이야기</span>
+        <div class="mb-mic-row">
+          <input id="diaryText" class="mb-text-in" type="text" maxlength="110" placeholder="오늘 어떤 일이 있었나요?" value="${esc(d.text || '')}">
+          <button class="btn mic-btn" data-act="mic" data-target="diary">🎤 말해서 쓰기</button>
+        </div>
+      </div>
+      <div class="mb-actions"><button class="btn primary big" data-act="dy-save">💾 일기 저장</button><button class="btn" data-act="dy-cancel">취소</button></div>
+    </section>`;
+}
+
+/* ---------- 그림판 (Canvas) ---------- */
+function initPads() {
+  document.querySelectorAll('#play .pad-canvas').forEach(cv => {
+    const id = cv.id.replace('pad-', '');
+    const reg = padReg[id]; if (!reg) return;
+    attachPad(cv, reg);
+  });
+}
+function attachPad(cv, reg) {
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  const paintBg = () => { ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H); };
+  paintBg();
+  const BLANK = cv.toDataURL('image/png');
+  const cur = reg.get && reg.get();
+  if (cur) { const im = new Image(); im.onload = () => { try { ctx.drawImage(im, 0, 0, W, H); } catch (e) { /* ignore */ } }; im.src = cur; }
+  padUndo[cv.id] = [];
+  let drawing = false, lastX = 0, lastY = 0, before = null;
+  const pos = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / (r.width || W), (e.clientY - r.top) * H / (r.height || H)]; };
+  const commit = () => {
+    let url = '';
+    try { url = cv.toDataURL('image/webp', 0.7); } catch (e) { url = ''; }
+    if (!url || url.indexOf('data:image') !== 0) { try { url = cv.toDataURL('image/png'); } catch (e) { url = ''; } }
+    if (reg.set) reg.set(url);
+  };
+  cv.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    drawing = true;
+    const p = pos(e); lastX = p[0]; lastY = p[1];
+    before = cv.toDataURL('image/png');
+    const er = drawTool.tool === 'eraser';
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = er ? '#FFFFFF' : drawTool.color; ctx.fillStyle = er ? '#FFFFFF' : drawTool.color;
+    ctx.lineWidth = er ? 26 : drawTool.size;
+    ctx.beginPath(); ctx.arc(lastX, lastY, ctx.lineWidth / 2, 0, Math.PI * 2); ctx.fill();
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (!drawing) return; e.preventDefault();
+    const p = pos(e);
+    ctx.beginPath(); ctx.moveTo(lastX, lastY); ctx.lineTo(p[0], p[1]); ctx.stroke();
+    lastX = p[0]; lastY = p[1];
+  });
+  const end = (e) => {
+    if (!drawing) return; drawing = false;
+    if (before) { const st = padUndo[cv.id]; st.push(before); if (st.length > 8) st.shift(); }
+    if (e && e.pointerId != null) { try { cv.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ } }
+    commit();
+  };
+  cv.addEventListener('pointerup', end);
+  cv.addEventListener('pointercancel', end);
+  cv.__undo = () => {
+    const st = padUndo[cv.id];
+    if (!st || !st.length) { setMakerNote('되돌릴 획이 없어요'); return; }
+    const url = st.pop(); paintBg();
+    const im = new Image();
+    im.onload = () => { ctx.drawImage(im, 0, 0, W, H); if (reg.set) reg.set(url === BLANK ? '' : url); };
+    im.src = url;
+  };
+  cv.__clear = () => {
+    const st = padUndo[cv.id];
+    st.push(cv.toDataURL('image/png')); if (st.length > 8) st.shift();
+    paintBg(); if (reg.set) reg.set('');
+    setMakerNote('그림을 모두 지웠어요. 되돌리기로 다시 살릴 수 있어요');
+  };
+  const active = cv.classList.add('pad-ready');
+  return active;
+}
+function activePad() { return document.querySelector('#play .pad-canvas'); }
+function syncPadUI() {
+  document.querySelectorAll('#play .pad-col').forEach(b => b.classList.toggle('on', drawTool.tool !== 'eraser' && b.dataset.v === drawTool.color));
+  document.querySelectorAll('#play .pad-tool').forEach(b => {
+    const a = b.dataset.act, v = b.dataset.v;
+    if (a === 'pad-size') b.classList.toggle('on', drawTool.tool === 'pen' && Number(v) === drawTool.size);
+    if (a === 'pad-tool') b.classList.toggle('on', drawTool.tool === 'eraser');
+  });
+}
+
+/* ---------- 말해서 쓰기 (SpeechRecognition + 안전 폴백) ---------- */
+function joinSpoken(cur, add) { const c = String(cur || '').trim(); return c ? c + ' ' + add : add; }
+function applySpeechText(target, txt) {
+  if (target === 'mb' && play && play.editing) {
+    const pg = play.editing.pages[play.editPage]; pg.text = joinSpoken(pg.text, txt);
+    const inp = document.getElementById('mbText'); if (inp) { inp.value = pg.text; inp.focus(); }
+  } else if (target === 'diary' && play && play.diaryEdit) {
+    play.diaryEdit.text = joinSpoken(play.diaryEdit.text, txt);
+    const inp = document.getElementById('diaryText'); if (inp) { inp.value = play.diaryEdit.text; inp.focus(); }
+  } else if (target === 'album' && play) {
+    play.albumDraft = joinSpoken(play.albumDraft, txt);
+    const inp = document.getElementById('albStoryText'); if (inp) { inp.value = play.albumDraft; inp.focus(); }
+  }
+}
+function startMic(target) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { setMakerNote('이 기기에선 직접 글자로 입력할 수 있어요. 입력칸에 써 주세요!'); return; }
+  if (micListening) { stopMic(); setMakerNote('듣기를 멈췄어요. 직접 글자로 고쳐 써도 돼요.'); return; }
+  try {
+    const rec = new SR();
+    rec.lang = 'ko-KR'; rec.interimResults = false; rec.continuous = false; rec.maxAlternatives = 1;
+    rec.onstart = () => { micListening = true; setMakerNote('듣고 있어요… 하고 싶은 이야기를 말해 보세요'); updateMicBtns(); };
+    rec.onresult = (e) => {
+      let txt = '';
+      try { txt = (e.results[0][0].transcript || '').trim(); } catch (err) { txt = ''; }
+      if (txt) { applySpeechText(target, txt); setMakerNote('잘 들었어요! 필요하면 입력칸에서 고쳐 써도 돼요'); sfx('ok'); }
+      else setMakerNote('잘 안 들렸어요. 다시 말하거나 직접 글자로 입력해요');
+    };
+    rec.onerror = (e) => {
+      const code = e && e.error;
+      micListening = false; updateMicBtns();
+      if (code === 'not-allowed' || code === 'service-not-allowed' || code === 'audio-capture') setMakerNote('마이크를 쓸 수 없어요. 이 기기에선 직접 글자로 입력할 수 있어요');
+      else if (code === 'no-speech') setMakerNote('잘 안 들렸어요. 다시 눌러 말하거나 직접 글자로 입력해요');
+      else setMakerNote('이 기기에선 직접 글자로 입력할 수 있어요');
+    };
+    rec.onend = () => { micListening = false; micRec = null; updateMicBtns(); };
+    micRec = rec;
+    rec.start();
+  } catch (err) {
+    micListening = false; micRec = null; updateMicBtns();
+    setMakerNote('이 기기에선 직접 글자로 입력할 수 있어요');
+  }
+}
+
+/* ---------- 그림 파일 → 가볍게 압축 (최대 480px, webp 0.65 → jpeg) ---------- */
+function fileToImage(file, cb) {
+  const fr = new FileReader();
+  fr.onload = () => { const im = new Image(); im.onload = () => cb(im); im.onerror = () => cb(null); im.src = String(fr.result); };
+  fr.onerror = () => cb(null);
+  fr.readAsDataURL(file);
+}
+function shrinkImage(im, maxSide, cb) {
+  try {
+    const w0 = im.naturalWidth || im.width || 480, h0 = im.naturalHeight || im.height || 300;
+    const sc = Math.min(1, maxSide / Math.max(w0, h0));
+    const w = Math.max(1, Math.round(w0 * sc)), h = Math.max(1, Math.round(h0 * sc));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d'); ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, w, h); ctx.drawImage(im, 0, 0, w, h);
+    let url = '';
+    try { url = cv.toDataURL('image/webp', 0.65); } catch (e) { url = ''; }
+    if (!url || url.indexOf('data:image/webp') !== 0) { try { url = cv.toDataURL('image/jpeg', 0.72); } catch (e) { url = ''; } }
+    cb(url || '');
+  } catch (e) { cb(''); }
+}
+function handleImageFile(file, mode) {
+  if (!file) return;
+  if (file.size > 25 * 1024 * 1024) { toast('사진이 너무 커요. 25MB 이하 사진을 골라 주세요'); return; }
+  fileToImage(file, (im) => {
+    if (!im) { toast('사진을 불러오지 못했어요. 다른 사진으로 해 볼까요?'); return; }
+    shrinkImage(im, 480, (url) => {
+      if (!url) { toast('사진을 저장하기 어려워요. 다른 사진으로 해 볼까요?'); return; }
+      if (mode === 'album') {
+        const item = { id: newId('al'), img: url, date: todayKey(), createdAt: Date.now(), stories: [] };
+        const res = saveAlbumItem(learner, item);
+        if (!res.ok) { toast('앨범 저장 공간이 부족해요. 오래된 그림을 정리해 주세요'); return; }
+        play.tab = 'album'; play.albumOpen = item.id; play.albumAdding = false; play.albumDraft = '';
+        toast(res.trimmed ? `앨범에 저장했어요 (최대 ${LIMIT.album}장이라 오래된 그림부터 정리)` : '앨범에 저장했어요! 오늘의 이야기를 붙여 보세요');
+        sfx('ok'); renderPlay();
+        setMakerNote('그림을 앨범에 담았어요. [+ 오늘의 새 이야기 붙이기]를 눌러 보세요!');
+      } else if (mode === 'diary' && play && play.diaryEdit) {
+        play.diaryEdit.img = url; sfx('ok'); renderPlay();
+        setMakerNote('오늘 그림으로 담았어요. 필요하면 위에 더 그려도 돼요!');
+      }
+    });
+  });
+}
+
+/* ---------- 책 저장 도우미 ---------- */
+function persistEditingBook(silent) {
+  if (!play || !play.editing) return false;
+  const ed = play.editing;
+  const ti = document.getElementById('mbTitle'); if (ti) ed.title = ti.value;
+  ed.title = String(ed.title || '나의 그림책').trim() || '나의 그림책';
+  ed.updatedAt = Date.now(); ed.date = ed.date || todayKey();
+  const res = saveMyBook(learner, JSON.parse(JSON.stringify(ed)));
+  if (res.ok) {
+    ed.saved = true;
+    if (res.trimmed) toast(`책장이 가득 차서 오래된 책부터 정리했어요 (최대 ${LIMIT.mybooks}권)`);
+    else if (!silent) toast('내 책장에 저장했어요');
+    return true;
+  }
+  toast('저장 공간이 부족해요. 오래된 책이나 사진을 정리해 주세요');
+  return false;
+}
+
+/* ============================================================
+   v3 — 이벤트 (생각 놀이 · 그림책 리더 · 원어민 영어 · 창의력)
+   ============================================================ */
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (!t || !t.id) return;
+  if (t.id === 'albumFile') { const f = t.files && t.files[0]; if (f) handleImageFile(f, 'album'); t.value = ''; }
+  if (t.id === 'diaryFile') { const f = t.files && t.files[0]; if (f) handleImageFile(f, 'diary'); t.value = ''; }
+});
+document.addEventListener('input', (e) => {
+  const t = e.target; if (!t || !t.id || !play) return;
+  if (t.id === 'mbTitle' && play.editing) play.editing.title = t.value;
+  else if (t.id === 'mbText' && play.editing) play.editing.pages[play.editPage].text = t.value;
+  else if (t.id === 'diaryText' && play.diaryEdit) play.diaryEdit.text = t.value;
+  else if (t.id === 'albStoryText') play.albumDraft = t.value;
+});
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act, val = el.dataset.val !== undefined ? el.dataset.val : el.dataset.v;
+
+  /* 리더 */
+  if (act === 'open-story') { startStory(Number(el.dataset.age), el.dataset.id); return; }
+  if (act === 'rd-prev') { if (session) gotoReaderPage(session.page - 1); return; }
+  if (act === 'rd-next') { if (session) gotoReaderPage(session.page + 1); return; }
+  if (act === 'rd-first') { if (session) { session.page = 0; session.spoke = null; stopReaderTimers(); stopSpeak(); renderLesson(); } return; }
+  if (act === 'rd-replay') { readerStart(); return; }
+  if (act === 'rd-speed') {
+    if (!session) return;
+    settings.rdSpeed = val === 'slow' ? 'slow' : 'normal'; saveSettings();
+    session.rdSpeed = settings.rdSpeed; session.spoke = null; stopReaderTimers(); stopSpeak(); renderLesson();
+    return;
+  }
+  if (act === 'rd-auto') {
+    if (!session) return;
+    session.rdAuto = !session.rdAuto; settings.rdAuto = session.rdAuto; saveSettings();
+    if (!session.rdAuto) clearTimeout(rdTurn);
+    el.classList.toggle('on', session.rdAuto); el.setAttribute('aria-checked', session.rdAuto);
+    const sp = el.querySelector('span'); if (sp) sp.textContent = '자동 넘기기 ' + (session.rdAuto ? '켜짐' : '꺼짐');
+    toast(session.rdAuto ? '자동 넘기기를 켰어요. 다 읽으면 다음 쪽으로 넘어가요' : '자동 넘기기를 껐어요. 다 읽고 다음 쪽을 눌러 주세요');
+    return;
+  }
+  if (act === 'mybook-save') {
+    if (session && session.mybook) {
+      const res = saveMyBook(session.child, JSON.parse(JSON.stringify(session.mybook)));
+      if (res.ok) { toast(res.trimmed ? '내 책장에 저장했어요 (오래된 책부터 정리)' : '내 책장에 저장했어요!'); session.spoke = 'story-' + session.page; renderLesson(); }
+      else toast('저장 공간이 부족해요. 내 책장에서 오래된 책을 지워 주세요');
+    }
+    return;
+  }
+
+  /* 원어민 영어 */
+  if (act === 'en-hint') {
+    settings.enHint = !settings.enHint; saveSettings();
+    if (session && session.stage === 'concept') { session.spoke = 'concept'; renderLesson(); }
+    else { state.tab = state.tab || 'concepts'; render(); }
+    toast(settings.enHint ? '한글 발음 힌트를 켰어요' : '한글 발음 힌트를 껐어요');
+    return;
+  }
+  if (act === 'en-say') {
+    const age = Number(el.dataset.age); const w = (NATIVE_EN[age] || NATIVE_EN[5])[Number(el.dataset.i)]; if (!w) return;
+    const rate = Number(el.dataset.rate) || 0.95;
+    speakerReset();
+    speakSeq([{ t: w.en, lang: 'en-US', rate }]);
+    el.classList.add('playing'); setTimeout(() => el.classList.remove('playing'), 900);
+    return;
+  }
+  if (act === 'clip') { openClip(el.dataset.cat, el.dataset.vid); return; }
+
+  /* 놀이 오버레이 */
+  if (act === 'open-play') { openPlay(el.dataset.play); return; }
+  if (act === 'play-close') { closePlay(); return; }
+
+  /* 스도쿠 */
+  if (act === 'sud-cell') { if (play && play.kind === 'sudoku') { sudokuPlace(play, Number(el.dataset.r), Number(el.dataset.c)); renderPlay(); } return; }
+  if (act === 'sud-sym') { if (play && play.kind === 'sudoku') { play.symSel = Number(el.dataset.i); renderPlay(); } return; }
+  if (act === 'sud-hint') { if (play && play.kind === 'sudoku') { sudokuHint(play); renderPlay(); } return; }
+  if (act === 'sud-new') { if (play && play.kind === 'sudoku') { const a = Number(el.dataset.age) || play.age; initSudoku(a); renderPlay(); } return; }
+
+  /* 바둑 */
+  if (act === 'go-mode') {
+    if (!play || play.kind !== 'go') return;
+    play.mode = val; play.stage = 0; play.hint = false; if (val === 'duo') play.size = 5;
+    goResetBoard(); renderPlay(); return;
+  }
+  if (act === 'go-size') { if (play && play.kind === 'go' && play.mode === 'duo') { play.size = Number(val) === 7 ? 7 : 5; goResetBoard(); renderPlay(); } return; }
+  if (act === 'go-place') { if (play && play.kind === 'go') { goPlace(Number(el.dataset.r), Number(el.dataset.c)); renderPlay(); } return; }
+  if (act === 'go-hint') { if (play && play.kind === 'go') { play.hint = !play.hint; renderPlay(); } return; }
+  if (act === 'go-next') { if (play && play.kind === 'go') { play.stage = play.stage < GO_PUZZLES.length - 1 ? play.stage + 1 : 0; goLoadPuzzle(); renderPlay(); } return; }
+  if (act === 'go-reset') { if (play && play.kind === 'go') { goResetBoard(); renderPlay(); } return; }
+  if (act === 'go-undo') { goUndo(); renderPlay(); return; }
+  if (act === 'go-pass') { goPass(); renderPlay(); return; }
+  if (act === 'go-stage') { if (play && play.kind === 'go') { play.stage = Number(val) || 0; play.mode = 'puzzle'; goLoadPuzzle(); renderPlay(); } return; }
+
+  /* 체스 */
+  if (act === 'ch-cell') { if (play && play.kind === 'chess') { chessTap(Number(el.dataset.r), Number(el.dataset.c)); renderPlay(); } return; }
+  if (act === 'ch-stage') { if (play && play.kind === 'chess') { chessLoad(Number(val)); renderPlay(); } return; }
+  if (act === 'ch-restart') { if (play && play.kind === 'chess') { chessLoad(play.stage); renderPlay(); } return; }
+  if (act === 'ch-next') { if (play && play.kind === 'chess') { chessLoad(play.stage < CHESS_PUZZLES.length - 1 ? play.stage + 1 : 0); renderPlay(); } return; }
+
+  /* 창의력 — 탭 · 마법사 · 편집기 */
+  if (act === 'c-tab') { if (play && play.kind === 'creator') { play.tab = val; play.wizard = null; play.albumOpen = null; play.albumAdding = false; play.diaryEdit = null; renderPlay(); const p = document.getElementById('play'); if (p) p.scrollTop = 0; } return; }
+  if (act === 'wiz-start') { if (play) { play.kind = 'creator'; play.tab = 'create'; play.editing = null; play.wizard = { step: 0, hero: null, place: null, item: null, ending: null }; renderPlay(); const p = document.getElementById('play'); if (p) p.scrollTop = 0; } return; }
+  if (act === 'wiz-back') { if (play && play.wizard) { play.wizard.step = Math.max(0, play.wizard.step - 1); renderPlay(); } return; }
+  if (act === 'wiz-pick') {
+    if (!play || !play.wizard) return;
+    const w = play.wizard; const step = MYSTORY_STEPS[w.step]; if (!step) return;
+    const o = MYSTORY_OPTS[step.key].find(x => x.id === el.dataset.v); if (!o) return;
+    w[step.key] = o.id; sfx('ok'); stopSpeak();
+    speakSeq([{ t: o.label, lang: 'ko-KR', rate: 0.95 }]);
+    w.step = w.step < 3 ? w.step + 1 : 4;
+    renderPlay(); return;
+  }
+  if (act === 'wiz-build') {
+    if (!play || !play.wizard) return;
+    const w = play.wizard;
+    const h = myStoryFind('hero', w.hero), it = myStoryFind('item', w.item);
+    const sel = { hero: w.hero, place: w.place, item: w.item, ending: w.ending };
+    play.editing = { id: newId('mb'), title: `${h.with_} ${it.label}`, emoji: h.e, sel, pages: buildStoryPages(sel).map(t => ({ text: t, img: '' })), date: todayKey(), createdAt: Date.now(), updatedAt: Date.now(), saved: false };
+    play.editPage = 0; play.wizard = null; renderPlay();
+    const p = document.getElementById('play'); if (p) p.scrollTop = 0;
+    return;
+  }
+  if (act === 'mb-exit') { if (play) { play.editing = null; play.wizard = null; play.tab = 'shelf'; renderPlay(); } return; }
+  if (act === 'mb-page') { if (play && play.editing) { play.editPage = Math.max(0, Math.min(play.editing.pages.length - 1, Number(val))); renderPlay(); } return; }
+  if (act === 'mb-save') { if (persistEditingBook(false)) renderPlay(); return; }
+  if (act === 'mb-save-read') {
+    if (!play || !play.editing) return;
+    if (!persistEditingBook(true)) return;
+    const book = JSON.parse(JSON.stringify(play.editing));
+    closePlay(); startMyBookRead(book); return;
+  }
+  if (act === 'mb-read') {
+    const b = getMyBooks(learner).find(x => x.id === el.dataset.id); if (!b) return;
+    closePlay(); startMyBookRead(JSON.parse(JSON.stringify(b))); return;
+  }
+  if (act === 'mb-edit') {
+    const b = getMyBooks(learner).find(x => x.id === el.dataset.id); if (!b) return;
+    play.tab = 'create'; play.wizard = null; play.editing = JSON.parse(JSON.stringify(b)); play.editing.saved = true; play.editPage = 0; renderPlay(); return;
+  }
+  if (act === 'mb-del') {
+    const list = getMyBooks(learner).filter(x => x.id !== el.dataset.id);
+    rawSet(K3.mybooks(learner), list); toast('내 책장에서 지웠어요'); renderPlay(); return;
+  }
+
+  /* 그림판 */
+  if (act === 'pad-color') { drawTool.color = val; drawTool.tool = 'pen'; syncPadUI(); return; }
+  if (act === 'pad-size') { drawTool.size = Number(val) || 6; drawTool.tool = 'pen'; syncPadUI(); return; }
+  if (act === 'pad-tool') { drawTool.tool = drawTool.tool === 'eraser' ? 'pen' : 'eraser'; syncPadUI(); return; }
+  if (act === 'pad-undo') { const cv = activePad(); if (cv && cv.__undo) cv.__undo(); return; }
+  if (act === 'pad-clear') { const cv = activePad(); if (cv && cv.__clear) cv.__clear(); return; }
+
+  /* 말해서 쓰기 */
+  if (act === 'mic') { startMic(el.dataset.target || 'mb'); return; }
+
+  /* 내 그림 앨범 */
+  if (act === 'al-open') { if (play) { play.albumOpen = el.dataset.id; play.albumAdding = false; play.albumDraft = ''; renderPlay(); const p = document.getElementById('play'); if (p) p.scrollTop = 0; } return; }
+  if (act === 'al-back') { if (play) { play.albumOpen = null; play.albumAdding = false; renderPlay(); } return; }
+  if (act === 'al-newstory') { if (play) { play.albumAdding = true; play.albumDraft = ''; renderPlay(); const inp = document.getElementById('albStoryText'); if (inp) inp.focus(); } return; }
+  if (act === 'al-cancel-story') { if (play) { play.albumAdding = false; renderPlay(); } return; }
+  if (act === 'al-save-story') {
+    if (!play || !play.albumOpen) return;
+    const inp = document.getElementById('albStoryText');
+    const text = String((inp && inp.value) || play.albumDraft || '').trim();
+    if (!text) { setMakerNote('이야기를 한 줄 써 주세요. 🎤 말해서 쓰기도 돼요!'); return; }
+    const list = getAlbum(learner); const it = list.find(x => x.id === play.albumOpen); if (!it) return;
+    it.stories = it.stories || []; it.stories.unshift({ date: todayKey(), text, at: Date.now() });
+    if (!rawSet(K3.album(learner), list)) { toast('저장 공간이 부족해요. 오래된 그림을 정리해 주세요'); return; }
+    play.albumAdding = false; play.albumDraft = ''; toast('오늘의 이야기를 그림에 붙였어요'); sfx('ok'); renderPlay(); return;
+  }
+  if (act === 'al-say') {
+    if (!play || !play.albumOpen) return;
+    const it = getAlbum(learner).find(x => x.id === play.albumOpen); const s = it && (it.stories || [])[Number(el.dataset.i)];
+    if (s) { speakerReset(); speakSeq([{ t: s.text, lang: 'ko-KR', rate: settings.rdSpeed === 'slow' ? 0.72 : 0.95 }]); }
+    return;
+  }
+  if (act === 'al-story-del') {
+    if (!play || !play.albumOpen) return;
+    const list = getAlbum(learner); const it = list.find(x => x.id === play.albumOpen); if (!it) return;
+    it.stories.splice(Number(el.dataset.i), 1); rawSet(K3.album(learner), list); toast('이야기를 지웠어요'); renderPlay(); return;
+  }
+  if (act === 'al-del') {
+    const list = getAlbum(learner).filter(x => x.id !== el.dataset.id);
+    rawSet(K3.album(learner), list); if (play) { play.albumOpen = null; play.albumAdding = false; }
+    toast('앨범에서 그림을 지웠어요'); renderPlay(); return;
+  }
+
+  /* 그림 일기 */
+  if (act === 'dy-new') { if (play) { play.diaryEdit = { mood: null, text: '', img: '' }; renderPlay(); const p = document.getElementById('play'); if (p) p.scrollTop = 0; } return; }
+  if (act === 'dy-cancel') { if (play) { play.diaryEdit = null; renderPlay(); } return; }
+  if (act === 'dy-mood') {
+    if (!play || !play.diaryEdit) return;
+    play.diaryEdit.mood = val; const m = DIARY_MOODS.find(x => x.id === val); if (m) { stopSpeak(); speakSeq([{ t: m.say, lang: 'ko-KR', rate: 0.95 }]); }
+    sfx('ok'); renderPlay(); return;
+  }
+  if (act === 'dy-save') {
+    if (!play || !play.diaryEdit) return;
+    const d = play.diaryEdit; const inp = document.getElementById('diaryText'); const text = String((inp && inp.value) || d.text || '').trim();
+    if (!d.mood && !text && !d.img) { setMakerNote('기분, 그림, 이야기 중 하나만 있어도 일기가 돼요!'); return; }
+    const m = DIARY_MOODS.find(x => x.id === d.mood) || DIARY_MOODS[0];
+    const item = { id: newId('dy'), date: todayKey(), createdAt: Date.now(), mood: d.mood || 'happy', moodE: m.e, moodLabel: m.label, img: d.img || '', text };
+    const res = saveDiaryItem(learner, item);
+    if (!res.ok) { toast('저장 공간이 부족해요. 오래된 일기를 정리해 주세요'); return; }
+    play.diaryEdit = null; sfx('ok');
+    toast(res.trimmed ? `그림 일기를 저장했어요 (최대 ${LIMIT.diary}건이라 오래된 일기부터 정리)` : '오늘의 그림 일기를 저장했어요');
+    renderPlay(); return;
+  }
+  if (act === 'dy-say') {
+    const d = getDiary(learner)[Number(el.dataset.i)]; if (!d) return;
+    speakerReset();
+    speakSeq([{ t: `${d.moodLabel || ''}. ${d.text || ''}`.trim(), lang: 'ko-KR', rate: settings.rdSpeed === 'slow' ? 0.72 : 0.95 }]);
+    return;
+  }
+  if (act === 'dy-del') {
+    const list = getDiary(learner); list.splice(Number(el.dataset.i), 1); rawSet(K3.diary(learner), list); toast('일기를 지웠어요'); renderPlay(); return;
+  }
+});
+
+function speakerReset() { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && play) { closePlay(); }
+});
+
+/* 시작 */
+window.__winkBoot();
