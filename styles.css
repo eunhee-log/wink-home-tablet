@@ -535,6 +535,145 @@ mark.hl{background:#FEF3C7; color:inherit; border-radius:4px; padding:0 2px; box
 .tab.on{color:var(--accent); background:var(--accent-soft)}
 
 /* ============================================================
+   v2 — 레벨 테스트 · 5세 눈높이 · 아이/학부모 분리
+   ============================================================ */
+/* ----- 아이 홈 ----- */
+.kid-top{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap}
+.kid-brand{display:flex; align-items:center; gap:10px; min-width:0}
+.kid-brand .mark{width:42px; height:42px; flex:none; border-radius:12px; background:var(--accent); color:#fff; display:flex; align-items:center; justify-content:center}
+.kid-brand h1{font-size:22px; font-weight:800; letter-spacing:-.025em}
+.kid-top .seg{background:var(--card)}
+.kid-top .seg-btn{min-height:48px; padding:0 16px; font-size:15px}
+.kid-top .seg-btn.on{background:var(--accent); color:#fff; border-color:var(--accent)}
+.kid-sub{display:flex; align-items:baseline; gap:8px; margin:8px 2px 0}
+.kid-sub h2{font-size:19px; font-weight:800; letter-spacing:-.02em}
+
+.lt-hero{display:flex; align-items:center; gap:14px; padding:16px 18px; border-color:var(--accent-line); background:var(--accent-soft); flex-wrap:wrap}
+.lt-hero-ic{width:52px; height:52px; flex:none; border-radius:16px; background:var(--accent); color:#fff; display:flex; align-items:center; justify-content:center}
+.lt-hero-ic .ico{width:28px; height:28px}
+.lt-hero-t{flex:1; min-width:180px; display:flex; flex-direction:column; gap:1px}
+.lt-kick{font-size:12.5px; font-weight:800; color:var(--accent)}
+.lt-hero-t b{font-size:20px; font-weight:800; letter-spacing:-.02em}
+.lt-hero-t span:last-child{font-size:14px; font-weight:600; color:var(--muted)}
+.lt-hero-btn{flex:none; min-height:58px; font-size:17px; border-radius:16px}
+
+.kc-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px}
+.kc{padding:16px 18px; display:flex; flex-direction:column; gap:5px; border-radius:20px; border-top:4px solid var(--sc); min-width:0}
+.kc.done{background:linear-gradient(180deg, var(--ss) 0%, #fff 65%)}
+.kc-top{display:flex; align-items:center; justify-content:space-between; gap:8px}
+.lv-badge{display:inline-flex; align-items:center; gap:3px; font-size:12.5px; font-weight:800; color:var(--sc); background:#fff; border:1px solid var(--sl); border-radius:999px; padding:4px 10px; white-space:nowrap}
+.lv-badge.rec{background:var(--sc); color:#fff; border-color:var(--sc)}
+.kc-name{font-size:26px; font-weight:800; letter-spacing:-.03em; line-height:1.2; margin-top:4px}
+.kc-line{font-size:15px; font-weight:600; color:var(--muted)}
+.kc-actions{display:flex; gap:8px; margin-top:10px}
+.kc-listen{appearance:none; min-height:56px; padding:0 16px; border-radius:14px; border:1.5px solid var(--sl); background:var(--ss); color:var(--sc); font-size:15px; font-weight:800; display:inline-flex; align-items:center; gap:6px; cursor:pointer; white-space:nowrap}
+.kc-listen .ico{width:22px; height:22px}
+.kc-go{appearance:none; flex:1; min-height:56px; padding:0 16px; border-radius:14px; border:1.5px solid var(--sc); background:var(--sc); color:#fff; font-size:17px; font-weight:800; display:inline-flex; align-items:center; justify-content:center; gap:6px; cursor:pointer}
+.kc-go .ico{width:18px; height:18px}
+.kc-go.again{background:#fff; color:var(--sc)}
+.kc-go:active,.kc-listen:active{transform:scale(.985)}
+
+/* ----- 다시 듣기 (큰 버튼) ----- */
+.listen-bar{display:flex; justify-content:center}
+.listen-big{appearance:none; min-height:58px; padding:0 26px; border-radius:999px; border:2px solid var(--accent-line); background:var(--accent-soft); color:var(--accent); font-size:18px; font-weight:800; display:inline-flex; align-items:center; justify-content:center; gap:8px; cursor:pointer}
+.listen-big .ico{width:24px; height:24px}
+.listen-big:active{transform:scale(.98); background:#E0EDFF}
+
+/* ----- 개념 카드 ----- */
+.concept-stage .cs-vis{display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:14px; padding:22px 16px; background:var(--card-soft); border:1px solid var(--line); border-radius:16px; font-size:34px; font-weight:800; min-height:120px; overflow-x:auto}
+.concept-stage .cs-vis .pic-tile{width:150px; height:150px; font-size:90px; border-radius:30px}
+.concept-stage .cs-vis .vis-svg{max-width:100%}
+.cs-key{font-size:22px; font-weight:800; line-height:1.4; letter-spacing:-.02em; text-align:center; color:var(--ink)}
+.concept-stage .cs-body{font-size:14.5px}
+.concept-stage .btn.primary.big{min-height:60px; font-size:18px}
+.cs-actions{justify-content:center}
+
+/* ----- 5세 문제 카드 ----- */
+.qcard.a5 .q-text{font-size:28px; text-align:center; letter-spacing:-.03em; line-height:1.35}
+.qcard.a5 .q-vis{padding:10px 0}
+.qcard.a5 .opt{min-height:88px; font-size:26px; border-radius:18px; border-width:2px}
+.qcard.a5 .opt-pic{font-size:60px}
+.qcard.a5 .pic-tile{width:156px; height:156px; font-size:92px; border-radius:30px}
+.qcard.a5 .opt .vis-svg{width:92px; height:92px}
+.qcard.a5 .opts{gap:12px}
+.qcard.a5 .word-row{font-size:32px}
+.qcard.a5 .q-top{justify-content:center}
+.qcard.a5 .listen-btn{margin-left:0}
+.opt-lab{font-size:20px; font-weight:800; margin-left:4px}
+.opt-dot{display:inline-block; width:22px; height:22px; border-radius:50%; margin-right:6px; vertical-align:-2px}
+.diag-pic{font-size:84px; line-height:1}
+.think-tag{display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:800; color:#92400E; background:#FFFBEB; border:1px solid #FDE68A; border-radius:999px; padding:4px 10px; white-space:nowrap}
+.think-tag .ico{width:13px; height:13px}
+
+/* ----- 생각 한 컷 (개념·영상 탭) ----- */
+.think-grid{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px}
+.think-card{padding:12px 14px; display:flex; flex-direction:column; align-items:flex-start; gap:8px; border-left:4px solid var(--sc)}
+.think-vis{width:100%; min-height:96px; display:flex; align-items:center; justify-content:center; background:var(--card-soft); border:1px solid var(--line); border-radius:12px; padding:8px; overflow-x:auto}
+.think-vis .vis-svg{max-width:100%}
+.think-card p{font-size:14.5px; font-weight:800; line-height:1.4}
+
+/* ----- 레벨 테스트 ----- */
+.diag-wrap{max-width:720px; gap:12px}
+.d-top{display:flex; align-items:center; gap:10px; min-height:44px}
+.d-kicker{font-size:13.5px; font-weight:800; color:var(--accent); background:var(--accent-soft); border:1px solid var(--accent-line); border-radius:999px; padding:5px 12px}
+.d-title{flex:1; display:flex; align-items:center; gap:7px; min-width:0}
+.d-title b{font-size:15px; font-weight:800}
+.d-count{margin-left:auto; font-size:15px; font-weight:800; color:var(--ink2)}
+.diag-hero{padding:32px 24px 26px; display:flex; flex-direction:column; align-items:center; text-align:center; gap:10px}
+.d-hero-ic{width:84px; height:84px; border-radius:28px; background:var(--accent-soft); color:var(--accent); display:flex; align-items:center; justify-content:center; border:2px solid var(--accent-line)}
+.d-hero-ic .ico{width:42px; height:42px}
+.d-hero-ic.ok{background:var(--ok-bg); color:var(--ok); border-color:var(--ok-line)}
+.diag-hero h1,.diag-res h1{font-size:32px; font-weight:800; letter-spacing:-.03em; line-height:1.25}
+.diag-hero p,.diag-res p{font-size:17px; font-weight:600; color:var(--muted); line-height:1.55}
+.d-subj-row{display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:6px}
+.d-subj{display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border:1px solid var(--line); border-radius:14px; background:var(--card-soft)}
+.d-subj b{font-size:13px; font-weight:700; color:var(--muted)}
+.d-start{width:100%; max-width:360px; min-height:60px; font-size:19px; border-radius:16px; margin-top:8px}
+.d-skip{width:100%; max-width:360px; color:var(--faint); border-color:transparent; background:transparent}
+.diag-res{padding:30px 24px 26px; display:flex; flex-direction:column; align-items:center; text-align:center; gap:10px}
+.dr-list{width:100%; max-width:420px; display:flex; flex-direction:column; gap:8px; margin:8px 0 2px}
+.dr-row{display:flex; align-items:center; gap:10px; padding:12px 14px; border:1px solid var(--line); border-radius:14px; background:var(--card-soft); border-left:4px solid var(--sc); text-align:left}
+.dr-lv{font-size:21px; font-weight:800; color:var(--sc); min-width:54px}
+.dr-name{font-size:14px; font-weight:600; color:var(--muted)}
+.dr-note{font-size:13px !important; color:var(--faint) !important}
+.diag-wrap .qcard.a5{min-height:0}
+.diag-wrap .fb{margin-top:2px}
+
+/* ----- 학부모 탭 ----- */
+.pb-row{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 12px; flex-wrap:wrap}
+.pb-chips{display:flex; gap:6px}
+.pb-note{font-size:12px; font-weight:600; color:var(--faint)}
+.lv-ladder{display:flex; align-items:center; justify-content:center; gap:8px; padding:12px 14px; flex-wrap:wrap}
+.lv-step{display:flex; flex-direction:column; align-items:center; padding:8px 14px; border-radius:12px; background:var(--card-soft); border:1px solid var(--line); min-width:120px}
+.lv-step b{font-size:13.5px; font-weight:800}
+.lv-step span{font-size:12px; font-weight:600; color:var(--muted)}
+.lv-step.top{border-color:var(--accent-line); background:var(--accent-soft)}
+.lv-step.top b{color:var(--accent)}
+.lv-arrow{color:var(--faint); display:inline-flex}
+.lv-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px}
+.lv-card{padding:14px 16px; display:flex; flex-direction:column; gap:8px}
+.lv-card.on{border-color:var(--accent-line)}
+.lv-head{display:flex; align-items:center; justify-content:space-between; gap:8px}
+.lv-who{display:inline-flex; align-items:center; gap:5px; font-size:15px; font-weight:800}
+.lv-state{font-size:12px; font-weight:600; color:var(--faint)}
+.lv-row{display:flex; align-items:center; justify-content:space-between; gap:8px}
+.lv-subj{display:inline-flex; align-items:center; gap:6px; min-width:96px}
+.lv-subj b{font-size:13.5px; font-weight:700}
+.lv-seg{display:inline-flex; gap:4px; background:var(--fill); border:1px solid var(--line); border-radius:999px; padding:3px}
+.lv-btn{appearance:none; min-height:40px; padding:0 12px; border-radius:999px; border:1px solid transparent; background:transparent; font-size:13px; font-weight:800; color:var(--muted); cursor:pointer}
+.lv-btn.on{background:var(--card); color:var(--accent); border-color:var(--accent-line); box-shadow:0 1px 2px rgba(16,24,40,.06)}
+.lv-foot{display:flex; justify-content:flex-end}
+
+/* ----- 워크지 v2 ----- */
+.ws-lv-note{font-size:12px; font-weight:700; color:var(--muted)}
+.chip.toggle{background:var(--warn-bg); border-color:var(--warn-line); color:var(--warn-ink)}
+.chip.toggle.on{background:var(--warn-ink); border-color:var(--warn-ink); color:#fff}
+.chip.toggle:disabled{opacity:.45; cursor:default}
+.ws-wrong-sec{border-style:dashed}
+.ws-opts{font-size:11.5px; font-weight:700; color:#4B5563; margin-left:6px}
+.vm-actions{display:inline-flex; align-items:center; gap:10px; flex-wrap:wrap}
+
+/* ============================================================
    반응형 — 태블릿 가로(1024) · 태블릿 세로(768) · 모바일(390)
    ============================================================ */
 @media (max-width: 979px){
@@ -614,6 +753,28 @@ mark.hl{background:#FEF3C7; color:inherit; border-radius:4px; padding:0 2px; box
   .st-item{flex-direction:row; align-items:center}
   .stamp{width:27px; height:27px}
   .grow{grid-template-columns:40px repeat(7,minmax(0,1fr))}
+}
+
+
+/* v2 반응형 */
+@media (max-width: 719px){
+  .kid-brand h1{font-size:19px}
+  .kc-grid{grid-template-columns:1fr}
+  .kc-name{font-size:23px}
+  .lv-grid{grid-template-columns:1fr}
+  .think-grid{grid-template-columns:1fr}
+  .diag-hero h1,.diag-res h1{font-size:26px}
+  .qcard.a5 .q-text{font-size:24px}
+  .qcard.a5 .opt{min-height:76px; font-size:23px}
+  .qcard.a5 .opt-pic{font-size:52px}
+  .qcard.a5 .pic-tile{width:132px; height:132px; font-size:78px}
+  .concept-stage .cs-vis{font-size:28px; min-height:100px}
+  .concept-stage .cs-vis .pic-tile{width:124px; height:124px; font-size:74px}
+  .cs-key{font-size:19px}
+  .listen-big{min-height:54px; font-size:17px; padding:0 22px}
+  .lv-subj{min-width:84px}
+  .lv-btn{padding:0 10px}
+  .lv-step{min-width:0; flex:1 1 30%}
 }
 
 /* ============================================================

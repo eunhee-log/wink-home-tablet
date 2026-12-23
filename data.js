@@ -36,8 +36,8 @@ function dotsRow(n, color = '#1D4ED8', label) {
 
 function compareGroups(a, b, ca = '#1D4ED8', cb = '#B45309') {
   return `<div class="cmp-groups">
-    <div class="cmp-g"><span class="cmp-tag">왼쪽</span>${dotsRow(a, ca, '왼쪽 동그라미 ' + a + '개')}</div>
-    <div class="cmp-g"><span class="cmp-tag">오른쪽</span>${dotsRow(b, cb, '오른쪽 동그라미 ' + b + '개')}</div>
+    <div class="cmp-g"><span class="cmp-tag" style="color:${ca}">파랑</span>${dotsRow(a, ca, '파랑 동그라미 ' + a + '개')}</div>
+    <div class="cmp-g"><span class="cmp-tag" style="color:${cb}">주황</span>${dotsRow(b, cb, '주황 동그라미 ' + b + '개')}</div>
   </div>`;
 }
 
@@ -158,15 +158,19 @@ function clockSvg(h, m, opts = {}) {
 const SUBJECTS = [
   { id: 'k', tab: '국어', name: '한글', full: '국어 · 한글', step: 1, color: '#1D4ED8', soft: '#EFF6FF', line: '#BFDBFE',
     desc: { 5: '통글자 · 그림 보고 낱말 찾기', 6: '공통 글자 · 의성어와 의태어', 7: '낱말 넣기 · 짧은 문장 읽기' },
+    today: { 5: '그림 보고 낱말 찾기', 6: '같은 글자 찾기', 7: '빈칸에 말 넣기' },
     meta: '개념 카드 + 5문항', min: 3 },
   { id: 'm', tab: '수학', name: '수학', full: '수학 · 수 감각', step: 2, color: '#0F766E', soft: '#ECFDF5', line: '#A7F3D0',
     desc: { 5: '1~10 세기 · 많고 적음 · 도형', 6: '10 가르기 · 규칙 찾기', 7: '한 자리 덧셈·뺄셈 · 시계' },
+    today: { 5: '동그라미 세기', 6: '10 가르기', 7: '더하기 · 시계' },
     meta: '개념 카드 + 5문항', min: 4 },
   { id: 'e', tab: '영어', name: '영어', full: '영어 · 스피킹', step: 3, color: '#B45309', soft: '#FFFBEB', line: '#FDE68A',
     desc: { 5: '과일 · 동물 · 인사 낱말', 6: '색깔 + 물건 말하기', 7: '짧은 회화 문장' },
+    today: { 5: '듣고 그림 고르기', 6: '색깔 영어', 7: '영어 대화' },
     meta: '개념 카드 + 5문항', min: 3 },
   { id: 'r', tab: '독서', name: '독서 · 생각', full: '독서 · 생각', step: 4, color: '#6D28D9', soft: '#F5F3FF', line: '#DDD6FE',
     desc: { 5: '짧은 이야기 듣고 3문항', 6: '이야기 속 수와 생활', 7: '이야기 이해와 생각 넓히기' },
+    today: { 5: '짧은 이야기', 6: '이야기 속 수 세기', 7: '이야기 생각' },
     meta: '이야기 + 3문항', min: 3 },
 ];
 const SUBJ = Object.fromEntries(SUBJECTS.map(s => [s.id, s]));
@@ -198,43 +202,43 @@ const VIDEOS = {
 /* ---------- 10초 개념 카드 ---------- */
 const CONCEPTS = {
   k: {
-    5: { title: '그림과 글자가 만나요',
+    5: { title: '그림과 글자가 만나요', key: '그림을 보고 낱말을 통째로 읽어요.',
       body: '그림을 보면 생각나는 낱말을 통째로 읽어요. 자주 보는 낱말부터 소리 내어 따라 해요.',
       ex: '<span class="ex-pic">🍎</span><span class="ex-word"><mark class="hl">사과</mark></span><span class="ex-pic">☂️</span><span class="ex-word"><mark class="hl">우산</mark></span>',
       speak: '그림을 보고 낱말을 통째로 읽어요. 사과, 우산.', lang: 'ko-KR' },
-    6: { title: '같은 글자를 찾아요',
+    6: { title: '같은 글자를 찾아요', key: '같은 글자를 찾으면 낱말이 쉬워요.',
       body: '낱말 속에 같은 글자가 들어 있어요. 사과, 사자, 사탕에는 모두 ‘사’가 있어요.',
       ex: '<span class="ex-word"><mark class="hl">사</mark>과</span><span class="ex-dot">·</span><span class="ex-word"><mark class="hl">사</mark>자</span><span class="ex-dot">·</span><span class="ex-word"><mark class="hl">사</mark>탕</span>',
       speak: '사과, 사자, 사탕에는 모두 사가 들어 있어요.', lang: 'ko-KR' },
-    7: { title: '낱말을 이어 짧은 문장으로',
+    7: { title: '낱말을 이어 짧은 문장으로', key: '누가 + 무엇을 해요 = 한 문장!',
       body: '누가 + 무엇을 해요를 이어 말하면 짧은 문장이 돼요. 문장을 소리 내어 읽어 봐요.',
       ex: '<span class="ex-word">고양이가</span><span class="ex-dot">/</span><span class="ex-word">생선을</span><span class="ex-dot">/</span><span class="ex-word">먹어요.</span>',
       speak: '고양이가 생선을 먹어요.', lang: 'ko-KR' },
   },
   m: {
-    5: { title: '하나씩 짚으며 세어요',
+    5: { title: '하나씩 짚으며 세어요', key: '하나씩 짚으면 7은 금방!',
       body: '10칸 판에 하나씩 놓으면 수가 한눈에 보여요. 마지막에 말한 수가 전체 개수예요.',
       ex: tenFrame(7), exText: '7은 5칸을 채우고 2칸 더예요.',
       speak: '하나씩 짚으며 세어 보세요. 일곱 개예요.', lang: 'ko-KR' },
-    6: { title: '10은 둘로 나뉘어요',
+    6: { title: '10은 둘로 나뉘어요', key: '7과 3을 모으면 10이에요.',
       body: '7과 3을 모으면 10이 돼요. 10에서 하나를 빼면 짝이 되는 수가 나와요.',
       ex: splitTree(10, 7, 3), exText: '10 = 7 + 3',
       speak: '칠과 삼을 모으면 십이 돼요.', lang: 'ko-KR' },
-    7: { title: '수직선을 뛰어 더해요',
+    7: { title: '수직선을 뛰어 더해요', key: '오른쪽으로 뛰면 더하기!',
       body: '8에서 5칸 오른쪽으로 뛰면 13이 돼요. 시계는 짧은바늘이 가리키는 숫자가 시예요.',
       ex: numberLine(8, 5, { min: 0, max: 15 }), exText: '8 + 5 = 13',
       speak: '팔에서 다섯 칸 오른쪽으로 뛰면 십삼이 돼요.', lang: 'ko-KR' },
   },
   e: {
-    5: { title: '소리 내어 따라 해요',
+    5: { title: '소리 내어 따라 해요', key: 'Apple! 크게 따라 해 봐요.',
       body: '그림을 보고 영어 낱말을 소리 내어 말해요. Apple! 큼직하게 따라 해 봐요.',
       ex: '<span class="ex-word"><mark class="hl">ap</mark>ple</span><span class="ex-dot">·</span><span class="ex-word">사과</span>',
       speak: 'Apple. 사과.', lang: 'en-US' },
-    6: { title: '색깔 + 물건으로 말해요',
+    6: { title: '색깔 + 물건으로 말해요', key: 'a red apple — 색을 먼저 말해요.',
       body: '색깔을 앞에 붙여요. a red apple, a blue ball처럼 말해요.',
       ex: '<span class="ex-word">a <mark class="hl">red</mark> apple</span><span class="ex-dot">·</span><span class="ex-word">a <mark class="hl">blue</mark> ball</span>',
       speak: 'A red apple. A blue ball.', lang: 'en-US' },
-    7: { title: '짧은 문장으로 대화해요',
+    7: { title: '짧은 문장으로 대화해요', key: "What's your name? — 이름을 물어봐요.",
       body: '묻고 답하는 짧은 문장을 연습해요. What\'s your name? — My name is Mina.',
       ex: '<span class="ex-word">What\'s your <mark class="hl">name</mark>?</span><span class="ex-dot">→</span><span class="ex-word">My name is <mark class="hl">Mina</mark>.</span>',
       speak: 'What is your name? My name is Mina.', lang: 'en-US' },
@@ -247,18 +251,18 @@ CONCEPTS.r = null;
 const QB = {
   k: {
     5: [
-      { p: '그림을 보고 알맞은 낱말을 골라요.', vis: '<span class="pic-tile">🍎</span>', opts: ['사과', '나무', '우산'], ans: 0, hint: '빨갛고 달콤한 과일이에요.', c: '사과', speak: '사과' },
-      { p: '그림을 보고 알맞은 낱말을 골라요.', vis: '<span class="pic-tile">🐶</span>', opts: ['고양이', '강아지', '토끼'], ans: 1, hint: '멍멍 하고 짖어요.', c: '강아지', speak: '강아지' },
-      { p: '그림을 보고 알맞은 낱말을 골라요.', vis: '<span class="pic-tile">☂️</span>', opts: ['신발', '모자', '우산'], ans: 2, hint: '비 올 때 머리 위로 펼쳐요.', c: '우산', speak: '우산' },
-      { p: '그림을 보고 알맞은 낱말을 골라요.', vis: '<span class="pic-tile">🚌</span>', opts: ['버스', '기차', '자전거'], ans: 0, hint: '사람을 많이 태우고 도로를 달려요.', c: '버스', speak: '버스' },
-      { p: '그림을 보고 알맞은 낱말을 골라요.', vis: '<span class="pic-tile">🌙</span>', opts: ['해', '별', '달'], ans: 2, hint: '밤하늘에 둥글게 떠요.', c: '달', speak: '달' },
-      { p: '그림을 보고 알맞은 낱말을 골라요.', vis: '<span class="pic-tile">🐟</span>', opts: ['물고기', '새', '개미'], ans: 0, hint: '물속에서 헤엄쳐요.', c: '물고기', speak: '물고기' },
-      { p: '그림을 보고 알맞은 낱말을 골라요.', vis: '<span class="pic-tile">🥛</span>', opts: ['주스', '우유', '물'], ans: 1, hint: '하얗고 소가 줘요.', c: '우유', speak: '우유' },
-      { p: '그림을 보고 알맞은 낱말을 골라요.', vis: '<span class="pic-tile">🌸</span>', opts: ['나무', '풀', '꽃'], ans: 2, hint: '봄에 예쁘게 피어요.', c: '꽃', speak: '꽃' },
-      { p: '그림을 보고 알맞은 낱말을 골라요.', vis: '<span class="pic-tile">🍌</span>', opts: ['바나나', '포도', '딸기'], ans: 0, hint: '노랗고 길쭉해요.', c: '바나나', speak: '바나나' },
-      { p: '그림을 보고 알맞은 낱말을 골라요.', vis: '<span class="pic-tile">🚂</span>', opts: ['비행기', '기차', '배'], ans: 1, hint: '칙칙폭폭 철길을 달려요.', c: '기차', speak: '기차' },
-      { p: '낱말을 읽고 알맞은 그림을 골라요.', vis: '<span class="pic-tile word-tile">사과</span>', opts: ['<span class="opt-pic">🍌</span>', '<span class="opt-pic">🍎</span>', '<span class="opt-pic">🍇</span>'], ans: 1, hint: '빨간색 동그란 과일이에요.', c: '사과', speak: '사과' },
-      { p: '낱말을 읽고 알맞은 그림을 골라요.', vis: '<span class="pic-tile word-tile">우산</span>', opts: ['<span class="opt-pic">👟</span>', '<span class="opt-pic">🐱</span>', '<span class="opt-pic">☂️</span>'], ans: 2, hint: '비 오는 날에 써요.', c: '우산', speak: '우산' },
+      { p: '그림에 맞는 말은?', vis: '<span class="pic-tile">🍎</span>', opts: ['사과', '나무', '우산'], ans: 0, hint: '빨갛고 달콤한 과일이에요.', c: '사과', speak: '사과' },
+      { p: '그림에 맞는 말은?', vis: '<span class="pic-tile">🐶</span>', opts: ['고양이', '강아지', '토끼'], ans: 1, hint: '멍멍 하고 짖어요.', c: '강아지', speak: '강아지' },
+      { p: '그림에 맞는 말은?', vis: '<span class="pic-tile">☂️</span>', opts: ['신발', '모자', '우산'], ans: 2, hint: '비 올 때 머리 위로 펼쳐요.', c: '우산', speak: '우산' },
+      { p: '그림에 맞는 말은?', vis: '<span class="pic-tile">🚌</span>', opts: ['버스', '기차', '자전거'], ans: 0, hint: '사람을 많이 태우고 도로를 달려요.', c: '버스', speak: '버스' },
+      { p: '그림에 맞는 말은?', vis: '<span class="pic-tile">🌙</span>', opts: ['해', '별', '달'], ans: 2, hint: '밤하늘에 둥글게 떠요.', c: '달', speak: '달' },
+      { p: '그림에 맞는 말은?', vis: '<span class="pic-tile">🐟</span>', opts: ['물고기', '새', '개미'], ans: 0, hint: '물속에서 헤엄쳐요.', c: '물고기', speak: '물고기' },
+      { p: '그림에 맞는 말은?', vis: '<span class="pic-tile">🥛</span>', opts: ['주스', '우유', '물'], ans: 1, hint: '하얗고 소가 줘요.', c: '우유', speak: '우유' },
+      { p: '그림에 맞는 말은?', vis: '<span class="pic-tile">🌸</span>', opts: ['나무', '풀', '꽃'], ans: 2, hint: '봄에 예쁘게 피어요.', c: '꽃', speak: '꽃' },
+      { p: '그림에 맞는 말은?', vis: '<span class="pic-tile">🍌</span>', opts: ['바나나', '포도', '딸기'], ans: 0, hint: '노랗고 길쭉해요.', c: '바나나', speak: '바나나' },
+      { p: '그림에 맞는 말은?', vis: '<span class="pic-tile">🚂</span>', opts: ['비행기', '기차', '배'], ans: 1, hint: '칙칙폭폭 철길을 달려요.', c: '기차', speak: '기차' },
+      { p: '글자를 보고 맞는 그림은?', vis: '<span class="pic-tile word-tile">사과</span>', opts: ['<span class="opt-pic">🍌</span>', '<span class="opt-pic">🍎</span>', '<span class="opt-pic">🍇</span>'], ans: 1, hint: '빨간색 동그란 과일이에요.', c: '사과', speak: '사과' },
+      { p: '글자를 보고 맞는 그림은?', vis: '<span class="pic-tile word-tile">우산</span>', opts: ['<span class="opt-pic">👟</span>', '<span class="opt-pic">🐱</span>', '<span class="opt-pic">☂️</span>'], ans: 2, hint: '비 오는 날에 써요.', c: '우산', speak: '우산' },
     ],
     6: [
       { p: '세 낱말에 모두 들어 있는 글자는 무엇일까요?', vis: '<div class="word-row"><span><mark class="hl">사</mark>과</span><span><mark class="hl">사</mark>자</span><span><mark class="hl">사</mark>탕</span></div>', opts: ['사', '아', '자'], ans: 0, hint: '첫소리를 천천히 들어 보세요: 사-과, 사-자, 사-탕', c: "공통 글자 '사'" },
@@ -291,18 +295,18 @@ const QB = {
   },
   m: {
     5: [
-      { p: '10칸 판에 점이 몇 개 있을까요?', vis: tenFrame(7), opts: ['6', '7', '8'], ans: 1, hint: '한 줄에 5칸씩 세어 보세요.', c: '수 세기 7' },
-      { p: '10칸 판에 점이 몇 개 있을까요?', vis: tenFrame(5), opts: ['4', '5', '6'], ans: 1, hint: '첫 줄이 가득 찼어요.', c: '수 세기 5' },
-      { p: '10칸 판에 점이 몇 개 있을까요?', vis: tenFrame(9), opts: ['9', '8', '10'], ans: 0, hint: '빈칸이 하나 남았어요.', c: '수 세기 9' },
-      { p: '어느 쪽 동그라미가 더 많을까요?', vis: compareGroups(4, 6), opts: ['왼쪽', '오른쪽', '같아요'], ans: 1, hint: '하나씩 짝지어 보고 남는 쪽을 찾아요.', c: '많고 적음' },
-      { p: '어느 막대가 더 길까요?', vis: compareBars(10, 4), opts: ['빨간 막대', '파란 막대', '같아요'], ans: 0, hint: '오른쪽 끝을 비교해 보세요.', c: '길이 비교' },
-      { p: '동그란 모양은 어느 것일까요?', vis: shapesRow(['circle', 'triangle', 'square'].map((t, i) => ({ t, c: ['#1D4ED8', '#0F766E', '#B45309'][i] }))), opts: ['첫 번째', '두 번째', '세 번째'], ans: 0, hint: '모서리가 없고 둥글어요.', c: '도형 동그라미' },
-      { p: '세모(삼각형)는 어느 것일까요?', vis: shapesRow(['square', 'triangle', 'circle'].map((t, i) => ({ t, c: ['#B45309', '#1D4ED8', '#0F766E'][i] }))), opts: ['첫 번째', '두 번째', '세 번째'], ans: 1, hint: '뾰족한 꼭짓점이 세 개예요.', c: '도형 세모' },
-      { p: '네모(사각형)는 어느 것일까요?', vis: shapesRow(['circle', 'triangle', 'square'].map((t, i) => ({ t, c: ['#0F766E', '#B45309', '#1D4ED8'][i] }))), opts: ['첫 번째', '두 번째', '세 번째'], ans: 2, hint: '꼭짓점이 네 개이고 반듯해요.', c: '도형 네모' },
-      { p: '5개에서 2개를 더 놓으면 모두 몇 개일까요?', vis: tenFrame(5, { add: 2, label: '5개와 2개' }), opts: ['6', '7', '8'], ans: 1, hint: '점이 있는 칸과 빈 점선 칸을 모두 세어요.', c: '더하기 맛보기' },
-      { p: '동그라미가 3개인 것을 고르세요.', opts: ['<span class="opt-svg">' + dotsRow(3) + '</span>', '<span class="opt-svg">' + dotsRow(2) + '</span>', '<span class="opt-svg">' + dotsRow(4) + '</span>'], ans: 0, hint: '하나, 둘, 셋 세어 보세요.', c: '수와 개수' },
-      { p: '6보다 하나 적은 수는 무엇일까요?', opts: ['5', '7', '6'], ans: 0, hint: '6에서 하나를 빼요.', c: '하나 적은 수' },
-      { p: '8보다 하나 많은 수는 무엇일까요?', opts: ['7', '9', '10'], ans: 1, hint: '8 다음에 오는 수예요.', c: '하나 많은 수' },
+      { p: '파란 동그라미는 몇 개?', vis: tenFrame(7), opts: ['6', '7', '8'], ans: 1, hint: '한 줄에 5칸씩 세어 보세요.', c: '수 세기 7' },
+      { p: '파란 동그라미는 몇 개?', vis: tenFrame(5), opts: ['4', '5', '6'], ans: 1, hint: '첫 줄이 가득 찼어요.', c: '수 세기 5' },
+      { p: '파란 동그라미는 몇 개?', vis: tenFrame(9), opts: ['9', '8', '10'], ans: 0, hint: '빈칸이 하나 남았어요.', c: '수 세기 9' },
+      { p: '어느 쪽이 더 많아?', vis: compareGroups(4, 6), opts: ['<span class="opt-dot" style="background:#1D4ED8"></span>파랑', '<span class="opt-dot" style="background:#B45309"></span>주황', '<span class="opt-dot" style="background:#9CA3AF"></span>똑같아'], ans: 1, hint: '하나씩 짝지어 보고 남는 쪽을 찾아봐.', c: '많고 적음' },
+      { p: '어느 막대가 더 길어?', vis: compareBars(10, 4), opts: ['<span class="opt-dot" style="background:#DC2626"></span>빨강', '<span class="opt-dot" style="background:#2563EB"></span>파랑', '<span class="opt-dot" style="background:#9CA3AF"></span>똑같아'], ans: 0, hint: '오른쪽 끝을 비교해 봐.', c: '길이 비교' },
+      { p: '동그란 모양은 어느 거야?', opts: [shapeSvg('circle', '#1D4ED8', 70), shapeSvg('triangle', '#0F766E', 70), shapeSvg('square', '#B45309', 70)], ans: 0, hint: '모서리가 없고 둥글어.', c: '도형 동그라미' },
+      { p: '세모는 어느 거야?', opts: [shapeSvg('square', '#B45309', 70), shapeSvg('triangle', '#1D4ED8', 70), shapeSvg('circle', '#0F766E', 70)], ans: 1, hint: '뾰족한 꼭짓점이 세 개야.', c: '도형 세모' },
+      { p: '네모는 어느 거야?', opts: [shapeSvg('circle', '#0F766E', 70), shapeSvg('triangle', '#B45309', 70), shapeSvg('square', '#1D4ED8', 70)], ans: 2, hint: '꼭짓점이 네 개이고 반듯해.', c: '도형 네모' },
+      { p: '동그라미는 모두 몇 개?', vis: tenFrame(5, { add: 2, label: '5개와 2개' }), opts: ['6', '7', '8'], ans: 1, hint: '점이 있는 것과 점선 동그라미를 모두 세어 봐.', c: '더하기 맛보기' },
+      { p: '동그라미가 3개인 건 어느 거야?', read: '동그라미가 세 개인 걸 찾아봐.', opts: ['<span class="opt-svg">' + dotsRow(3, '#1D4ED8', '동그라미 3개') + '</span>', '<span class="opt-svg">' + dotsRow(2, '#1D4ED8', '동그라미 2개') + '</span>', '<span class="opt-svg">' + dotsRow(4, '#1D4ED8', '동그라미 4개') + '</span>'], ans: 0, hint: '하나, 둘, 셋 세어 봐.', c: '수와 개수' },
+      { p: '6보다 하나 적은 수는?', opts: ['5', '7', '6'], ans: 0, hint: '6에서 하나를 빼.', c: '하나 적은 수' },
+      { p: '8보다 하나 많은 수는?', opts: ['7', '9', '10'], ans: 1, hint: '8 다음에 오는 수야.', c: '하나 많은 수' },
     ],
     6: [
       { p: '10은 7과 몇일까요?', vis: splitTree(10, 7, null), opts: ['3', '4', '2'], ans: 0, hint: '7에서 10까지 세어 보세요.', c: '10 가르기 7+3' },
@@ -335,18 +339,18 @@ const QB = {
   },
   e: {
     5: [
-      { p: '그림에 알맞은 영어 낱말을 골라요.', vis: '<span class="pic-tile">🍎</span>', opts: ['apple', 'banana', 'cat'], ans: 0, hint: '빨간 과일, apple!', c: 'apple · 사과', speak: 'apple', lang: 'en-US' },
-      { p: '그림에 알맞은 영어 낱말을 골라요.', vis: '<span class="pic-tile">🍌</span>', opts: ['apple', 'banana', 'dog'], ans: 1, hint: '노란 과일, banana!', c: 'banana · 바나나', speak: 'banana', lang: 'en-US' },
-      { p: '그림에 알맞은 영어 낱말을 골라요.', vis: '<span class="pic-tile">🐱</span>', opts: ['cat', 'dog', 'duck'], ans: 0, hint: '야옹, cat!', c: 'cat · 고양이', speak: 'cat', lang: 'en-US' },
-      { p: '그림에 알맞은 영어 낱말을 골라요.', vis: '<span class="pic-tile">🐶</span>', opts: ['cat', 'pig', 'dog'], ans: 2, hint: '멍멍, dog!', c: 'dog · 강아지', speak: 'dog', lang: 'en-US' },
-      { p: '그림에 알맞은 영어 낱말을 골라요.', vis: '<span class="pic-tile">🍇</span>', opts: ['grapes', 'apple', 'milk'], ans: 0, hint: '보라색 알갱이가 모여 있어요.', c: 'grapes · 포도', speak: 'grapes', lang: 'en-US' },
-      { p: '그림에 알맞은 영어 낱말을 골라요.', vis: '<span class="pic-tile">🥛</span>', opts: ['water', 'milk', 'juice'], ans: 1, hint: '하얀 음료, milk!', c: 'milk · 우유', speak: 'milk', lang: 'en-US' },
-      { p: '그림에 알맞은 영어 낱말을 골라요.', vis: '<span class="pic-tile">🐰</span>', opts: ['bear', 'frog', 'rabbit'], ans: 2, hint: '긴 귀가 있어요, rabbit!', c: 'rabbit · 토끼', speak: 'rabbit', lang: 'en-US' },
-      { p: '그림에 알맞은 영어 낱말을 골라요.', vis: '<span class="pic-tile">🐸</span>', opts: ['frog', 'fish', 'bird'], ans: 0, hint: '폴짝폴짝, frog!', c: 'frog · 개구리', speak: 'frog', lang: 'en-US' },
-      { p: '‘안녕!’을 영어로 하면 무엇일까요?', opts: ['Hello', 'Bye', 'Sorry'], ans: 0, hint: '만났을 때 하는 인사예요.', c: 'hello · 안녕', speak: 'Hello', lang: 'en-US' },
-      { p: '‘고마워!’를 영어로 하면 무엇일까요?', opts: ['Hello', 'Thank you', 'Excuse me'], ans: 1, hint: '고마운 마음을 전해요.', c: 'thank you · 고마워', speak: 'Thank you', lang: 'en-US' },
-      { p: '소리를 듣고 알맞은 그림을 골라요.', speak: 'apple', lang: 'en-US', opts: ['<span class="opt-pic">🍎</span>', '<span class="opt-pic">🍌</span>', '<span class="opt-pic">🐱</span>'], ans: 0, hint: '천천히 다시 들어 보세요.', c: 'apple 듣기' },
-      { p: '소리를 듣고 알맞은 그림을 골라요.', speak: 'cat', lang: 'en-US', opts: ['<span class="opt-pic">🐶</span>', '<span class="opt-pic">🐱</span>', '<span class="opt-pic">🐰</span>'], ans: 1, hint: '천천히 다시 들어 보세요.', c: 'cat 듣기' },
+      { p: '잘 들어 봐. 무슨 그림일까?', read: '잘 들어 봐.', en: 'apple', opts: ['<span class="opt-pic">🍎</span>', '<span class="opt-pic">🍌</span>', '<span class="opt-pic">🐱</span>'], ans: 0, hint: '사과는 apple!', c: 'apple · 사과', speak: 'apple', lang: 'en-US' },
+      { p: '잘 들어 봐. 무슨 그림일까?', read: '잘 들어 봐.', en: 'banana', opts: ['<span class="opt-pic">🍎</span>', '<span class="opt-pic">🍌</span>', '<span class="opt-pic">🐶</span>'], ans: 1, hint: '바나나는 banana!', c: 'banana · 바나나', speak: 'banana', lang: 'en-US' },
+      { p: '잘 들어 봐. 무슨 그림일까?', read: '잘 들어 봐.', en: 'cat', opts: ['<span class="opt-pic">🐱</span>', '<span class="opt-pic">🐶</span>', '<span class="opt-pic">🦆</span>'], ans: 0, hint: '야옹, cat!', c: 'cat · 고양이', speak: 'cat', lang: 'en-US' },
+      { p: '잘 들어 봐. 무슨 그림일까?', read: '잘 들어 봐.', en: 'dog', opts: ['<span class="opt-pic">🐱</span>', '<span class="opt-pic">🐷</span>', '<span class="opt-pic">🐶</span>'], ans: 2, hint: '멍멍, dog!', c: 'dog · 강아지', speak: 'dog', lang: 'en-US' },
+      { p: '잘 들어 봐. 무슨 그림일까?', read: '잘 들어 봐.', en: 'grapes', opts: ['<span class="opt-pic">🍇</span>', '<span class="opt-pic">🍎</span>', '<span class="opt-pic">🥛</span>'], ans: 0, hint: '포도는 grapes!', c: 'grapes · 포도', speak: 'grapes', lang: 'en-US' },
+      { p: '잘 들어 봐. 무슨 그림일까?', read: '잘 들어 봐.', en: 'milk', opts: ['<span class="opt-pic">💧</span>', '<span class="opt-pic">🥛</span>', '<span class="opt-pic">🧃</span>'], ans: 1, hint: '우유는 milk!', c: 'milk · 우유', speak: 'milk', lang: 'en-US' },
+      { p: '잘 들어 봐. 무슨 그림일까?', read: '잘 들어 봐.', en: 'rabbit', opts: ['<span class="opt-pic">🐻</span>', '<span class="opt-pic">🐸</span>', '<span class="opt-pic">🐰</span>'], ans: 2, hint: '토끼는 rabbit!', c: 'rabbit · 토끼', speak: 'rabbit', lang: 'en-US' },
+      { p: '잘 들어 봐. 무슨 그림일까?', read: '잘 들어 봐.', en: 'frog', opts: ['<span class="opt-pic">🐸</span>', '<span class="opt-pic">🐟</span>', '<span class="opt-pic">🐦</span>'], ans: 0, hint: '개구리는 frog!', c: 'frog · 개구리', speak: 'frog', lang: 'en-US' },
+      { p: '그림에 맞는 영어 낱말은?', vis: '<span class="pic-tile">🍎</span>', opts: ['apple', 'banana', 'cat'], ans: 0, hint: '빨간 과일, apple!', c: 'apple · 사과', speak: 'apple', lang: 'en-US' },
+      { p: '그림에 맞는 영어 낱말은?', vis: '<span class="pic-tile">🐱</span>', opts: ['dog', 'cat', 'duck'], ans: 1, hint: '야옹, cat!', c: 'cat · 고양이', speak: 'cat', lang: 'en-US' },
+      { p: '만났을 때 하는 인사는?', read: '만났을 때 하는 인사는? Hello, Bye, Sorry.', opts: ['Hello', 'Bye', 'Sorry'], ans: 0, hint: '반가울 때, Hello!', c: 'hello · 안녕', speak: 'Hello', lang: 'en-US' },
+      { p: '고마울 때 하는 말은?', read: '고마울 때 하는 말은? Hello, Thank you, Excuse me.', opts: ['Hello', 'Thank you', 'Excuse me'], ans: 1, hint: '고마워는 Thank you!', c: 'thank you · 고마워', speak: 'Thank you', lang: 'en-US' },
     ],
     6: [
       { p: '빨간 사과를 영어로 말하면?', vis: '<span class="pic-tile">🍎</span>', opts: ['a blue apple', 'a red apple', 'a red banana'], ans: 1, hint: '빨간색 = red', c: 'a red apple', speak: 'a red apple', lang: 'en-US' },
@@ -501,6 +505,26 @@ const EN_WORDS = {
     { en: 'Nice to meet you.', ko: '만나서 반가워.', pr: '[나이스 투 미트 유]' },
     { en: 'Thank you!', ko: '고마워!', pr: '[땡큐]' },
   ],
+};
+
+
+/* ---------- 1분 레벨 테스트 — 과목별 2문항 적응형 (그림·소리 중심) ---------- */
+const DIAG = {
+  k: {
+    mid:  { p: '무슨 말일까?', read: '잘 들어 봐.', en: '우산', lang: 'ko-KR', opts: ['<span class="opt-pic">👟</span>', '<span class="opt-pic">🐱</span>', '<span class="opt-pic">☂️</span>'], ans: 2, hint: '비 올 때 쓰는 거야.', c: '우산 듣기' },
+    hard: { p: '고양이가 생선을 ___', read: '고양이가 생선을 뭐라고 할까? 먹어요, 자요, 날아요.', vis: '<span class="diag-pic">🐱🐟</span>', opts: ['먹어요', '자요', '날아요'], ans: 0, hint: '고양이는 생선을 좋아해.', c: '문장 넣기' },
+    easy: { p: '이게 뭐야?', read: '그림에 맞는 낱말을 찾아봐. 사과, 나무, 우산.', vis: '<span class="pic-tile">🍎</span>', opts: ['사과', '나무', '우산'], ans: 0, hint: '빨갛고 달콤해.', c: '낱말' },
+  },
+  m: {
+    mid:  { p: '10은 7과 몇일까?', read: '열은 칠과 몇일까? 이, 삼, 사.', vis: splitTree(10, 7, null), opts: ['2', '3', '4'], ans: 1, hint: '7에서 3 더 가면 10!', c: '10 가르기' },
+    hard: { p: '8에서 5칸 뛰면 몇일까?', read: '여덟에서 다섯 칸 오른쪽으로 뛰면 몇일까? 열둘, 열셋, 열넷.', vis: numberLine(8, 5, { min: 0, max: 15 }), opts: ['12', '13', '14'], ans: 1, hint: '8 다음에 다섯 칸!', c: '덧셈' },
+    easy: { p: '파란 동그라미는 몇 개?', read: '파란 동그라미는 몇 개일까? 셋, 넷, 다섯.', vis: dotsRow(4, '#1D4ED8', '파란 동그라미 4개'), opts: ['3', '4', '5'], ans: 1, hint: '하나, 둘, 셋, 넷!', c: '수 세기' },
+  },
+  e: {
+    mid:  { p: '잘 들어 봐. 무슨 색일까?', read: '잘 들어 봐.', en: 'a blue ball', lang: 'en-US', opts: ['<span class="opt-pic">🔴</span>', '<span class="opt-pic">🔵</span>', '<span class="opt-pic">🟢</span>'], ans: 1, hint: 'blue는 파란색!', c: 'a blue ball 듣기' },
+    hard: { p: "What's your name?", read: '이름을 물어봐.', en: "What's your name?", lang: 'en-US', opts: ['My name is Mina.', 'I am seven.', 'It is a cat.'], ans: 0, hint: '이름을 물어봤어.', c: "What's your name?" },
+    easy: { p: '잘 들어 봐. 무슨 그림일까?', read: '잘 들어 봐.', en: 'apple', lang: 'en-US', opts: ['<span class="opt-pic">🍎</span>', '<span class="opt-pic">🍌</span>', '<span class="opt-pic">🐱</span>'], ans: 0, hint: '사과는 apple!', c: 'apple 듣기' },
+  },
 };
 
 /* ---------- 파생 인덱스 ---------- */

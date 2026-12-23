@@ -35,6 +35,9 @@ const LS = {
 };
 const K = {
   settings: 'wh_settings', age: 'wh_age', learner: 'wh_learner',
+  level: (c) => `wh_level_${c}`,
+  diagDone: (c) => `wh_diag_done_${c}`,
+  diagSkip: (c) => `wh_diag_skip_${c}`,
   day: (c, d) => `wh_day_${c}_${d}`,
   stats: (c) => `wh_stats_${c}`,
   wrong: (c) => `wh_wrong_${c}`,
@@ -64,7 +67,7 @@ if (!ages[learner]) ages[learner] = 5;
 
 const state = {
   tab: 'home', conceptFilter: 'all', wsSubject: 'all', wsAge: null, wsSeed: 1,
-  resetOpen: false, toastTimer: null,
+  resetOpen: false, toastTimer: null, parentSub: 'report', wsWrong: false,
 };
 let session = null; // 레슨 진행 상태
 
@@ -72,6 +75,42 @@ const saveSettings = () => LS.set(K.settings, settings);
 const saveAges = () => LS.set(K.age, ages);
 const saveLearner = () => LS.set(K.learner, learner);
 const curAge = () => ages[learner];
+
+/* ---------- 레벨 (과목별 Lv.1 ~ Lv.3 = 5 ~ 7세) ---------- */
+const LV_LADDER = [
+  { lv: 1, age: 5, label: 'Lv.1 입문', sub: '5세' },
+  { lv: 2, age: 6, label: 'Lv.2 기초', sub: '6세' },
+  { lv: 3, age: 7, label: 'Lv.3 도약 · 예비초', sub: '7세' },
+];
+function getLevels(child) { const l = LS.get(K.level(child), null); return l && typeof l === 'object' ? l : null; }
+function saveLevels(child, lv) { LS.set(K.level(child), lv); }
+function diagDone(child) { return LS.get(K.diagDone(child), false) === true; }
+function diagSkipped(child) { return LS.get(K.diagSkip(child), false) === true; }
+function levelOf(child, sid) {
+  const lv = getLevels(child);
+  if (lv && lv[sid]) return Number(lv[sid]);
+  return ages[child] - 4;
+}
+function subjAgeOf(child, sid) { return 4 + levelOf(child, sid); }
+function applyDiagLevels(child, lv) {
+  const mid = Math.round((lv.k + lv.m + lv.e) / 3);
+  const levels = { k: lv.k, m: lv.m, e: lv.e, r: mid };
+  saveLevels(child, levels);
+  LS.set(K.diagDone(child), true);
+  LS.set(K.diagSkip(child), false);
+  ages[child] = 4 + mid; saveAges();
+  state.wsAge = null;
+}
+function setSubjectLevel(child, sid, lv) {
+  const base = ages[child] - 4;
+  const cur = getLevels(child) || { k: base, m: base, e: base, r: base };
+  cur[sid] = Number(lv);
+  if (!cur.k || !cur.m || !cur.e || !cur.r) { cur.k = cur.k || base; cur.m = cur.m || base; cur.e = cur.e || base; cur.r = cur.r || base; }
+  saveLevels(child, cur);
+  LS.set(K.diagDone(child), true);
+  LS.set(K.diagSkip(child), false);
+  state.wsAge = null;
+}
 
 /* ---------- 기록 접근 ---------- */
 function getDay(child, dk = todayKey()) { return LS.get(K.day(child, dk), {}); }
@@ -164,19 +203,51 @@ function sfx(kind) {
     });
   } catch (e) { /* 소리 실패는 조용히 넘김 */ }
 }
-function speak(text, lang = 'ko-KR') {
-  if (!text) return;
-  if (!settings.sound) { toast('설정에서 소리를 켜 주세요'); return; }
+function speakSeq(seq) {
+  if (!settings.sound) return;
+  if (!seq || !seq.length) return;
   try {
-    if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') { toast('이 기기에서는 음성 듣기를 지원하지 않아요'); return; }
+    if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
     window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = lang; u.rate = lang.startsWith('en') ? 0.82 : 0.92; u.pitch = 1.05;
     const vs = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-    const v = vs.find(x => x.lang === lang) || vs.find(x => x.lang && x.lang.startsWith(lang.slice(0, 2)));
-    if (v) u.voice = v;
-    window.speechSynthesis.speak(u);
-  } catch (e) { toast('이 기기에서는 음성 듣기를 지원하지 않아요'); }
+    seq.forEach(it => {
+      if (!it || !it.t) return;
+      const u = new SpeechSynthesisUtterance(it.t);
+      const lang = it.lang || 'ko-KR';
+      u.lang = lang; u.rate = lang.indexOf('en') === 0 ? 0.8 : 0.95; u.pitch = 1.05;
+      const v = vs.find(x => x.lang === lang) || vs.find(x => x.lang && x.lang.replace('_', '-').indexOf(lang.slice(0, 2)) === 0);
+      if (v) u.voice = v;
+      window.speechSynthesis.speak(u);
+    });
+  } catch (e) { /* 음성 미지원 기기에서는 조용히 넘김 */ }
+}
+function speak(text, lang = 'ko-KR') { if (!text) return; speakSeq([{ t: text, lang }]); }
+let autoSpeakTimer = null;
+function autoSpeak(seq) {
+  if (!settings.sound) return;
+  clearTimeout(autoSpeakTimer);
+  autoSpeakTimer = setTimeout(() => speakSeq(seq), 380);
+}
+function stopSpeak() {
+  clearTimeout(autoSpeakTimer);
+  try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+}
+function plainText(html) {
+  return String(html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function buildAudio(raw, age, optHtmls) {
+  const a = [];
+  if (raw.read) a.push({ t: raw.read, lang: raw.rlang || 'ko-KR' });
+  if (raw.en) a.push({ t: raw.en, lang: raw.lang || 'en-US' });
+  if (a.length) return a;
+  const p = plainText(raw.p);
+  if (raw.lang === 'en-US' && raw.speak && /들어|듣고/.test(p)) return [{ t: '잘 들어 봐.', lang: 'ko-KR' }, { t: raw.speak, lang: 'en-US' }];
+  let t = p;
+  if (Number(age) === 5) {
+    const o = (optHtmls || raw.opts || []).map(plainText).filter(x => x && /[가-힣A-Za-z0-9]/.test(x));
+    if (o.length) t += ' ' + o.join(', ');
+  }
+  return [{ t, lang: raw.lang === 'en-US' && !/[가-힣]/.test(p) ? 'en-US' : 'ko-KR' }];
 }
 
 /* ---------- 토스트 ---------- */
@@ -227,84 +298,47 @@ function videoCard(sid, age, compact = false) {
    홈
    ============================================================ */
 function renderHome() {
-  const today = new Date();
-  const age = curAge();
-  const done = doneCount(learner);
-  const sec = daySeconds(learner);
-  const mins = Math.floor(sec / 60);
-  const goalPct = Math.min(100, Math.round(mins / settings.goalMin * 100));
-  const streak = streakDays(learner);
-  const wk = weekCount(learner);
-  const wrongN = getWrong(learner).length;
-  const next = nextIncomplete(learner);
+  const doneFlag = diagDone(learner);
 
-  const stampItems = ORDER.map(sid => {
-    const ok = isDone(learner, sid);
-    return `<div class="st-item ${ok ? 'ok' : ''} s-${sid}">
-      <span class="st-dot">${ok ? ic('check', 'sm') : `<span>${SUBJ[sid].step}</span>`}</span>
-      <span class="st-name">${SUBJ[sid].tab}</span>
-    </div>`;
-  }).join('');
+  const hero = !doneFlag ? `<section class="lt-hero card" aria-label="레벨 테스트">
+      <span class="lt-hero-ic">${ic('star')}</span>
+      <div class="lt-hero-t">
+        <span class="lt-kick">1분 레벨 테스트</span>
+        <b>딱 맞는 놀이를 먼저 찾아볼까?</b>
+        <span>그림 놀이 6개만 하면 끝나요.</span>
+      </div>
+      <button class="btn primary big lt-hero-btn" data-act="diag-open">${ic('play')} 레벨 테스트 시작하기</button>
+    </section>` : '';
 
   const cards = ORDER.map(sid => {
-    const s = SUBJ[sid]; const ok = isDone(learner, sid);
-    const rec = getDay(learner)[sid];
-    const stateTxt = ok ? (rec && rec.score !== null && rec.score !== undefined ? `${rec.score}/${rec.total} · 도장` : '도장 획득') : '시작';
-    return `<button class="subj-card card s-${sid} ${ok ? 'done' : ''}" data-act="start" data-subj="${sid}">
-      <span class="sc-top">
+    const s = SUBJ[sid];
+    const effAge = subjAgeOf(learner, sid);
+    const lv = levelOf(learner, sid);
+    const ok = isDone(learner, sid);
+    const line = (s.today && s.today[effAge]) || s.desc[effAge] || '';
+    const say = `${s.name} ${lv}단계. ${line}. 시작하려면 시작하기를 눌러 봐.`;
+    return `<article class="kc card s-${sid} ${ok ? 'done' : ''}">
+      <div class="kc-top">
         <span class="badge b-${sid}">${s.tab}</span>
-        <span class="sc-step">${ok ? `<span class="sc-done">${ic('check', 'sm')} 완료</span>` : `STEP ${s.step}`}</span>
-      </span>
-      <span class="sc-name">${s.name}</span>
-      <span class="sc-desc">${s.desc[age]}</span>
-      <span class="sc-foot">
-        <span class="sc-meta">${s.meta} · 약 ${s.min}분</span>
-        <span class="sc-state">${stateTxt}${ok ? '' : ` ${ic('arrow', 'sm')}`}</span>
-      </span>
-      <span class="sc-bar"><i></i></span>
-    </button>`;
+        <span class="lv-badge ${doneFlag ? 'rec' : ''}">Lv.${lv}${doneFlag ? ' 추천' : ''}</span>
+      </div>
+      <div class="kc-name">${s.name}</div>
+      <div class="kc-line">${line}</div>
+      <div class="kc-actions">
+        <button class="kc-listen" data-act="speak" data-say="${enc(say)}" data-lang="ko-KR" aria-label="${s.name} 듣기">${ic('speaker')}<span>듣기</span></button>
+        <button class="kc-go ${ok ? 'again' : ''}" data-act="start" data-subj="${sid}">${ok ? `${ic('check')}<span>한 번 더</span>` : `${ic('play')}<span>시작하기</span>`}</button>
+      </div>
+    </article>`;
   }).join('');
 
-  const cta = next
-    ? `<button class="cta" data-act="start" data-subj="${next}">${ic('play')} <span>이어서 학습하기</span> <b>· ${SUBJ[next].full}</b></button>
-       <p class="cta-sub">10초 개념 카드 → 연습 ${next === 'r' ? '3' : '5'}문항 → 오늘의 도장</p>`
-    : `<div class="cta-done"><span class="cta-done-i">${ic('check')}</span><div><b>오늘의 4과목을 모두 끝냈어요!</b><span>${WRONG_HINT(wrongN)}</span></div></div>`;
-
-  const videoStrip = ORDER.map(sid => videoCard(sid, age, true)).join('');
-
   return `
-  ${vhead('home', '오늘의 15분 홈스쿨', '놀이처럼 이어 가는 하루 4과목 · 한글 → 수학 → 영어 → 독서', `<span class="datepill">${fmtDate(today)}</span>`)}
-  <div class="control-row">
-    <div class="ctl"><span class="ctl-l">학습자</span>${learnerSwitch()}</div>
-    <div class="ctl"><span class="ctl-l">연령 모드</span>${ageSwitch('age')}</div>
-    <div class="ctl ctl-r"><span class="goalpill">${ic('clock', 'sm')} 하루 ${settings.goalMin}분</span></div>
-  </div>
-
-  <section class="today-card card" aria-label="오늘의 학습 현황">
-    <div class="tc-main">
-      <div class="tc-head"><span class="tc-l">오늘의 도장</span><span class="tc-count"><b>${done}</b><span> / 4</span></span></div>
-      <div class="stamp-row">${stampItems}</div>
-      <div class="goal-bar" aria-label="오늘 학습 시간 ${mins}분 / ${settings.goalMin}분"><i style="width:${goalPct}%"></i></div>
-    </div>
-    <div class="tc-stats">
-      <div class="st"><span class="st-l">연속 학습</span><span class="st-v"><b>${streak}</b>일</span></div>
-      <div class="st"><span class="st-l">오늘 학습</span><span class="st-v"><b>${mins}</b>분<span class="st-o"> / ${settings.goalMin}분</span></span></div>
-      <div class="st"><span class="st-l">이번 주 도장</span><span class="st-v"><b>${wk}</b>개</span></div>
-    </div>
-  </section>
-
-  ${wrongN > 0 ? `<button class="review-banner" data-act="review">
-    <span class="rb-ic">${ic('refresh')}</span>
-    <span class="rb-t"><b>헷갈린 문제 ${wrongN}개가 기다리고 있어요</b><span>맞히면 하나씩 졸업! 지금 다시 풀어 볼까요?</span></span>
-    <span class="rb-go">다시 풀기 ${ic('arrow', 'sm')}</span>
-  </button>` : ''}
-
-  <section class="sec"><h2>오늘의 코스</h2><span>${LEARNERS[learner]} · ${age}세 · 개념 카드 → 연습 → 도장</span></section>
-  <div class="subjects">${cards}</div>
-  <div class="cta-row">${cta}</div>
-
-  <section class="sec"><h2>오늘의 짧은 영상</h2><span>${age}세에 맞춘 검증된 학습 영상 · 눌러서 바로 보기</span></section>
-  <div class="video-strip">${videoStrip}</div>
+  <header class="kid-top">
+    <div class="kid-brand"><span class="mark">${ic('home')}</span><h1>오늘의 15분 홈스쿨</h1></div>
+    ${learnerSwitch()}
+  </header>
+  ${hero}
+  <div class="kid-sub"><h2>오늘 할 놀이</h2></div>
+  <div class="kc-grid">${cards}</div>
   `;
 }
 function WRONG_HINT(n) { return n > 0 ? `헷갈린 문제 ${n}개를 다시 풀어 보세요.` : '오늘의 도장 4개를 모두 모았어요. 개념 도감에서 복습해 보세요.'; }
@@ -366,8 +400,11 @@ function renderConcepts() {
   ${vhead('book', '개념 도감', `${LEARNERS[learner]} · ${age}세가 배운 낱말·원리·표현을 언제든 다시 봐요`, learnerSwitch())}
   <div class="chip-row">${filterBtn('all', '전체')}${filterBtn('k', '국어')}${filterBtn('m', '수학')}${filterBtn('e', '영어')}${filterBtn('r', '독서')}</div>
 
-  <section class="sec"><h2>개념 영상</h2><span>${age}세 추천 · 1~5분 안에 끝나는 영상</span></section>
+  <section class="sec"><h2>개념 영상</h2><span>${age}세 추천 · 1~5분 영상 · 같은 영상 세 번 반복해 보세요</span></section>
   <div class="video-strip">${subs.map(sid => videoCard(sid, age)).join('')}</div>
+
+  ${f !== 'e' && f !== 'r' ? (() => { const tq = QB.m[age].filter(q => q.vis && /패턴|규칙|비교|도형|많고|길이|가르기|묶어|수직선|덧셈|뺄셈|시계/.test(q.c || '')).slice(0, 3); return tq.length ? `<section class="sec"><h2>생각 한 컷</h2><span>규칙 · 짝 찾기 · 길이 비교 — 그림으로 생각해요</span></section>
+  <div class="think-grid">${tq.map(q => `<article class="think-card card s-m"><span class="think-tag">${ic('star', 'sm')} 생각 한 컷</span><div class="think-vis">${q.vis}</div><p>${plainText(q.p)}</p></article>`).join('')}</div>` : ''; })() : ''}
 
   ${conceptCards ? `<section class="sec"><h2>${age}세 개념 카드</h2><span>10초면 다시 떠올려요</span></section>
   <div class="concept-grid">${conceptCards}</div>` : ''}
@@ -462,6 +499,32 @@ function todayParentQuestion(child) {
   const doneAny = doneCount(child, dk) > 0;
   return doneAny ? '오늘 배운 것을 가족에게 한 가지 이야기해 보게 해 주세요.' : '오늘 홈에서 첫 과목을 함께 고르며 “오늘은 뭐가 궁금해?”라고 물어보세요.';
 }
+function levelCardHTML(id) {
+  const done = diagDone(id);
+  const rows = ORDER.map(sid => {
+    const cur = levelOf(id, sid);
+    const btn = (v) => `<button class="lv-btn ${cur === v ? 'on' : ''}" data-act="setlv" data-child="${id}" data-subj="${sid}" data-val="${v}" aria-pressed="${cur === v}">Lv.${v}</button>`;
+    return `<div class="lv-row">
+        <span class="lv-subj"><span class="gl-dot s-${sid}"></span><b>${SUBJ[sid].name}</b></span>
+        <div class="lv-seg" role="group" aria-label="${LEARNERS[id]} ${SUBJ[sid].tab} 레벨">${btn(1)}${btn(2)}${btn(3)}</div>
+      </div>`;
+  }).join('');
+  return `<div class="lv-card card ${learner === id ? 'on' : ''}">
+    <div class="lv-head"><span class="lv-who">${ic(id === 'a' ? 'star' : 'moon', 'sm')}${LEARNERS[id]}</span><span class="lv-state">${done ? '진단 완료' : `진단 전 · 기본 Lv.${ages[id] - 4}`}</span></div>
+    ${rows}
+    <div class="lv-foot"><button class="btn sm" data-act="diag-start" data-child="${id}">${ic('refresh', 'sm')} 레벨 테스트 다시 보기</button></div>
+  </div>`;
+}
+function renderParent() {
+  const sub = state.parentSub || 'report';
+  return `<div class="pb-row card no-print">
+      <div class="pb-chips">
+        <button class="chip ${sub === 'report' ? 'on' : ''}" data-act="psub" data-val="report" aria-pressed="${sub === 'report'}">리포트</button>
+        <button class="chip ${sub === 'settings' ? 'on' : ''}" data-act="psub" data-val="settings" aria-pressed="${sub === 'settings'}">설정</button>
+      </div>
+      <span class="pb-note">학부모 전용 화면</span>
+    </div>` + (sub === 'settings' ? renderSettings() : renderReport());
+}
 function renderReport() {
   const a = learner, b = learner === 'a' ? 'b' : 'a';
   const today = todayKey();
@@ -520,8 +583,17 @@ function renderReport() {
       <p>${todayParentQuestion(id)}</p>
     </div>`).join('');
 
+  const ladder = `<div class="lv-ladder card" aria-label="레벨 단계 안내">
+      ${LV_LADDER.map((x, i) => `${i ? `<span class="lv-arrow">${ic('arrow', 'sm')}</span>` : ''}<div class="lv-step ${x.lv === 3 ? 'top' : ''}"><b>${x.label}</b><span>${x.sub}</span></div>`).join('')}
+    </div>`;
+  const levelSection = `<section class="sec"><h2>레벨 진단 · 수동 조정</h2><span>과목별 Lv.1 / Lv.2 / Lv.3 — 한 번 누르면 바로 바뀌어요</span></section>
+  ${ladder}
+  <div class="lv-grid">${levelCardHTML('a')}${levelCardHTML('b')}</div>`;
+
   return `
-  ${vhead('chart', '학부모 리포트', '두 학습자의 오늘과 이번 주 기록을 나란히 봐요', learnerSwitch())}
+  ${vhead('chart', '학부모 리포트', '진단 레벨·오늘과 이번 주 기록을 한눈에 봐요', learnerSwitch())}
+
+  ${levelSection}
 
   <section class="sec"><h2>한눈에 비교</h2><span>오늘 · 이번 주 · 연속 학습</span></section>
   <div class="card compare-card">
@@ -579,7 +651,7 @@ function traceRow(text, pic = '') {
 
 function wsKorean(age) {
   if (age === 5) {
-    const words = shuffle(QB.k[5].filter(q => q.p.includes('그림을 보고') && q.vis && q.vis.includes('pic-tile')).slice(0, 6));
+    const words = shuffle(QB.k[5].filter(q => q.vis && q.vis.includes('pic-tile') && !q.vis.includes('word-tile')).slice(0, 6));
     const picks = words.slice(0, 3);
     const trace = ['사과', '나무', '우산'];
     const pics = ['🍎', '🐶', '☂️'];
@@ -733,26 +805,44 @@ function buildSheet(sid, age) {
   else body = wsReading(age);
 
   const parentQ = sid === 'r' || sid === 'all' ? st.parent : todayParentQuestion(learner);
-  return `${wsHeader(sid, age)}${body}${wsFooter(parentQ)}`;
+  const wrongSec = state.wsWrong ? wsWrongSection() : '';
+  return `${wsHeader(sid, age)}${body}${wrongSec}${wsFooter(parentQ)}`;
+}
+
+function wsWrongSection() {
+  const list = getWrong(learner).map(w => QINDEX[w.id]).filter(Boolean).slice(0, 2);
+  if (!list.length) return '';
+  return `<section class="ws-sec ws-wrong-sec"><div class="ws-h"><span class="ws-no">＋</span>헷갈린 문제 다시 보기</div>
+    ${list.map((it, i) => {
+      const q = it.q;
+      const opts = (q.opts || []).map(plainText).filter(x => x && /[가-힣A-Za-z0-9]/.test(x)).join(' / ');
+      return `<div class="ws-qline">${i + 1}) ${plainText(q.p)} <span class="ws-blank"></span>${opts ? `<span class="ws-opts">보기: ${opts}</span>` : ''}</div>`;
+    }).join('')}
+  </section>`;
 }
 
 function renderWorksheet() {
-  const age = state.wsAge || curAge();
-  if (![5, 6, 7].includes(age)) state.wsAge = curAge();
   const sid = state.wsSubject;
-  const sheet = buildSheet(sid, state.wsAge || curAge());
+  const defAge = sid !== 'all' ? subjAgeOf(learner, sid) : ages[learner];
+  if (![5, 6, 7].includes(state.wsAge)) state.wsAge = defAge;
+  const age = state.wsAge;
+  const sheet = buildSheet(sid, age);
+  const wrongN = getWrong(learner).length;
+  const refLv = sid === 'all' ? ages[learner] - 4 : levelOf(learner, sid);
   const subBtn = (val, label) => `<button class="chip ${sid === val ? 'on' : ''}" data-act="wssub" data-val="${val}" aria-pressed="${sid === val}">${label}</button>`;
-  const ageBtn = (a) => `<button class="seg-btn ${(state.wsAge || curAge()) === a ? 'on' : ''}" data-act="wsage" data-val="${a}" aria-pressed="${(state.wsAge || curAge()) === a}">${a}세</button>`;
+  const ageBtn = (a) => `<button class="seg-btn ${age === a ? 'on' : ''}" data-act="wsage" data-val="${a}" aria-pressed="${age === a}">${a}세</button>`;
   return `
-  ${vhead('print', '워크지', '오늘 배운 내용으로 A4 1장을 새로 조합해 인쇄·PDF 저장해요', '')}
+  ${vhead('print', '워크지', '오늘 배운 것만 가볍게 A4 1장 — 레벨에 맞춰 바로 뽑아요', '')}
   <div class="ws-controls card no-print">
     <div class="wsc-row">
       <div class="wsc-g"><span class="wsc-l">학습자</span>${learnerSwitch()}</div>
-      <div class="wsc-g"><span class="wsc-l">연령</span><div class="seg">${ageBtn(5)}${ageBtn(6)}${ageBtn(7)}</div></div>
+      <div class="wsc-g"><span class="wsc-l">난이도</span><div class="seg">${ageBtn(5)}${ageBtn(6)}${ageBtn(7)}</div></div>
+      <span class="ws-lv-note">${LEARNERS[learner]} · 추천 Lv.${refLv} 기준</span>
     </div>
     <div class="wsc-row">
-      <span class="wsc-l">과목</span>
-      <div class="chip-row">${subBtn('all', '전체 종합 1장')}${subBtn('k', '한글')}${subBtn('m', '수학')}${subBtn('e', '영어')}${subBtn('r', '독서')}</div>
+      <span class="wsc-l">오늘 1장</span>
+      <div class="chip-row">${subBtn('all', '오늘 배운 내용 1장')}${subBtn('k', '한글')}${subBtn('m', '수학')}${subBtn('e', '영어')}${subBtn('r', '독서')}</div>
+      <button class="chip toggle ${state.wsWrong ? 'on' : ''}" data-act="wswrong" aria-pressed="${state.wsWrong}" ${wrongN ? '' : 'disabled'}>헷갈린 문제 포함${wrongN ? ` (${wrongN})` : ' (없음)'}</button>
     </div>
     <div class="wsc-row wsc-actions">
       <button class="btn" data-act="wsreroll">${ic('refresh', 'sm')} 새로 조합하기</button>
@@ -774,11 +864,11 @@ function renderSettings() {
   ${vhead('gear', '설정', '학습 기본값과 소리, 기록을 관리해요', '')}
   <div class="set-list">
     <section class="card set-card">
-      <div class="set-t"><b>연령 기본값</b><span>두 학습자에게 함께 적용돼요. 홈에서 학습자별로 바꿀 수 있어요.</span></div>
+      <div class="set-t"><b>기본 연령</b><span>레벨을 정하기 전 기본 난이도예요. 레벨은 학부모 탭에서 과목별로 바꿀 수 있어요.</span></div>
       <div class="seg">${segAge}</div>
     </section>
     <section class="card set-card">
-      <div class="set-t"><b>소리</b><span>개념·문제 읽어 주기와 정답 효과음을 켜거나 꺼요.</span></div>
+      <div class="set-t"><b>소리</b><span>문제를 열면 자동으로 읽어 주고, 개념·문제 듣기와 정답 효과음을 켜거나 꺼요.</span></div>
       <button class="switch ${settings.sound ? 'on' : ''}" data-act="sound" role="switch" aria-checked="${settings.sound}" aria-label="소리 켜기"><i></i><span>${settings.sound ? '켜짐' : '꺼짐'}</span></button>
     </section>
     <section class="card set-card">
@@ -786,7 +876,7 @@ function renderSettings() {
       <div class="seg">${segGoal}</div>
     </section>
     <section class="card set-card">
-      <div class="set-t"><b>기록 초기화</b><span>1번 별님·2번 달님의 도장, 오답, 개념 도감, 리포트 기록을 모두 지워요. 설정은 그대로예요.</span></div>
+      <div class="set-t"><b>기록 초기화</b><span>1번 별님·2번 달님의 레벨 테스트 결과, 도장, 오답, 개념 도감, 리포트 기록을 모두 지워요. 설정은 그대로예요.</span></div>
       ${state.resetOpen ? `<div class="reset-confirm">
           <p><b>정말 모두 지울까요?</b> 되돌릴 수 없어요.</p>
           <div class="rc-actions"><button class="btn" data-act="reset-cancel">취소</button><button class="btn danger" data-act="reset-yes">기록 모두 지우기</button></div>
@@ -810,7 +900,11 @@ function renderSettings() {
    ============================================================ */
 function prepareQ(raw, subject, age) {
   const opts = shuffle(raw.opts.map((h, i) => ({ h, ok: i === raw.ans })));
-  return { id: raw.id, p: raw.p, vis: raw.vis || '', hint: raw.hint || '', c: raw.c || '', sub: raw.sub || '', speak: raw.speak || '', lang: raw.lang || '', subject, age: Number(age), opts };
+  return {
+    id: raw.id || '', p: raw.p, vis: raw.vis || '', hint: raw.hint || '', c: raw.c || '', sub: raw.sub || '',
+    speak: raw.speak || '', lang: raw.lang || '', subject, age: Number(age), opts,
+    audio: buildAudio(raw, age, opts.map(o => o.h)), think: !!raw.think,
+  };
 }
 function pickQuestions(subject, age, n) {
   const bank = QB[subject][age];
@@ -818,12 +912,13 @@ function pickQuestions(subject, age, n) {
 }
 
 function startLesson(subject, opts = {}) {
-  const age = ages[learner];
+  const age = subjAgeOf(learner, subject);
+  stopSpeak();
   session = {
     mode: 'lesson', child: learner, subject, age, stage: subject === 'r' ? 'story' : 'concept',
     qs: [], idx: 0, score: 0, firstTry: true, qstate: { wrong: [], correct: false }, wrongThis: [],
     startTs: Date.now(), confirmQuit: false, conceptVideo: false, story: null, style: subject === 'r' ? 'story' : 'quiz',
-    prevSubj: opts.prevSubj || null,
+    prevSubj: opts.prevSubj || null, spoke: null, watch: false,
   };
   if (subject === 'r') {
     const arr = STORIES[age];
@@ -834,9 +929,16 @@ function startLesson(subject, opts = {}) {
 }
 function startQuizFromStory() {
   if (!session || !session.story) return;
+  stopSpeak();
   session.qs = shuffle(storyQuestions(session.story, session.age)).map(q => prepareQ(q, 'r', session.age));
   session.idx = 0; session.score = 0; session.firstTry = true; session.qstate = { wrong: [], correct: false };
-  session.stage = 'quiz';
+  session.stage = 'quiz'; session.spoke = null;
+  renderLesson();
+}
+function replayStory() {
+  if (!session || !session.story) return;
+  stopSpeak();
+  session.stage = 'story'; session.qs = []; session.watch = false; session.spoke = null;
   renderLesson();
 }
 function startReview(child) {
@@ -861,6 +963,7 @@ function closeLesson(silent) {
   if (session) {
     addSeconds(session.child, (Date.now() - session.startTs) / 1000);
   }
+  stopSpeak();
   session = null;
   document.body.classList.remove('ls-open');
   const el = document.getElementById('lesson'); el.innerHTML = ''; el.classList.remove('open');
@@ -876,7 +979,7 @@ function lessonTop(titleRight) {
   const prog = s.stage === 'quiz' ? Math.round(((s.idx + (s.qstate.correct ? 1 : 0)) / n) * 100) : 0;
   return `<div class="ls-top">
       <button class="icon-btn" data-act="lesson-close" aria-label="학습 나가기">${ic('x')}</button>
-      <div class="ls-title">${badge(sid)}<b>${s.mode === 'review' ? '헷갈린 문제 다시 풀기' : SUBJ[s.subject].full}</b><span class="ls-mode">${s.mode === 'review' ? '맞히면 졸업' : `${s.age}세`}</span></div>
+      <div class="ls-title">${badge(sid)}<b>${s.mode === 'review' ? '헷갈린 문제 다시 풀기' : SUBJ[s.subject].name}</b><span class="ls-mode">${s.mode === 'review' ? '맞히면 졸업' : `Lv.${s.age - 4}`}</span></div>
       <div class="ls-count">${s.stage === 'quiz' ? `${s.idx + 1} / ${n}` : (titleRight || '')}</div>
     </div>
     ${s.stage === 'quiz' ? `<div class="ls-prog" aria-hidden="true"><i style="width:${prog}%"></i></div>` : ''}`;
@@ -897,27 +1000,48 @@ function renderLesson() {
   el.innerHTML = `<div class="ls-wrap">${html}</div>`;
   el.classList.add('open');
   window.scrollTo(0, 0);
+  autoReadLesson();
+}
+function replayBar(label = '다시 듣기') {
+  return `<div class="listen-bar"><button class="listen-big" data-act="replay">${ic('speaker')}<span>${label}</span></button></div>`;
+}
+function lessonAudio() {
+  const s = session; if (!s) return [];
+  if (s.stage === 'concept') { const c = CONCEPTS[s.subject][s.age]; return [{ t: c.speak || c.key || c.title, lang: c.lang || 'ko-KR' }]; }
+  if (s.stage === 'story' && s.story) return [{ t: s.story.text.join(' '), lang: 'ko-KR' }];
+  if (s.stage === 'quiz') { const q = currentQ(); return q ? q.audio : []; }
+  return [];
+}
+function autoReadLesson() {
+  const s = session; if (!s) return;
+  if (s.stage === 'concept' && s.spoke !== 'concept') { s.spoke = 'concept'; autoSpeak(lessonAudio()); }
+  else if (s.stage === 'story' && s.spoke !== 'story') { s.spoke = 'story'; autoSpeak(lessonAudio()); }
+  else if (s.stage === 'quiz') {
+    const q = currentQ();
+    if (q && s.spoke !== q.id) { s.spoke = q.id; autoSpeak(q.audio); }
+  }
 }
 
 function conceptHTML() {
   const s = session; const c = CONCEPTS[s.subject][s.age]; const v = VIDEOS[s.subject][s.age];
-  return `${lessonTop('개념 카드')}
+  return `${lessonTop('')}
+  ${replayBar('다시 듣기')}
   <div class="ls-body">
-    <div class="concept-stage card s-${s.subject}">
-      <div class="cs-head"><span class="badge b-${s.subject}">${SUBJ[s.subject].tab}</span><span class="cs-tag">10초 개념 카드</span><span class="cs-step">개념 → 연습 5문항 → 도장</span></div>
+    <div class="concept-stage card s-${s.subject} ${s.age === 5 ? 'a5' : ''}">
+      <div class="cs-head"><span class="badge b-${s.subject}">${SUBJ[s.subject].tab}</span><span class="cs-tag">개념 카드</span></div>
       <h2 class="cs-title">${c.title}</h2>
-      <p class="cs-body">${c.body}</p>
-      <div class="cs-ex">${c.ex}</div>
+      <div class="cs-vis">${c.ex}</div>
       ${c.exText ? `<p class="cs-extext">${c.exText}</p>` : ''}
+      <p class="cs-key">${c.key || ''}</p>
+      ${s.age > 5 ? `<p class="cs-body">${c.body}</p>` : ''}
       <div class="cs-actions">
-        <button class="btn" data-act="speak" data-say="${enc(c.speak)}" data-lang="${c.lang}">${ic('speaker', 'sm')} 개념 듣기</button>
         <button class="btn" data-act="cv-toggle">${ic('video', 'sm')} ${s.conceptVideo ? '개념 영상 닫기' : '개념 영상 보기'}</button>
       </div>
       ${s.conceptVideo ? `<div class="cs-video">
           <div class="video-frame"><iframe src="https://www.youtube-nocookie.com/embed/${v.id}?rel=0&modestbranding=1&playsinline=1" title="${v.title}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>
           <div class="cs-video-meta"><b>${v.title}</b><span>${v.ch} · ${v.len} · ${v.note}</span><a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener">유튜브에서 열기 ${ic('ext', 'sm')}</a></div>
         </div>` : ''}
-      <button class="btn primary big" data-act="concept-next">${ic('arrow', 'sm')} 개념 다 봤어요 · 5문항 시작</button>
+      <button class="btn primary big" data-act="concept-next">${ic('play', 'sm')} 시작하기</button>
     </div>
   </div>`;
 }
@@ -925,6 +1049,7 @@ function conceptHTML() {
 function storyHTML() {
   const s = session; const st = s.story;
   return `${lessonTop('오늘의 이야기')}
+  ${replayBar('이야기 다시 듣기')}
   <div class="ls-body">
     <div class="story-stage card s-r">
       <div class="story-cover">${st.emoji}</div>
@@ -936,7 +1061,8 @@ function storyHTML() {
       </div>
     </div>
     <div class="story-actions">
-      <button class="btn primary big" data-act="story-quiz">${ic('play', 'sm')} 다 읽었어요 · 3문항 풀기</button>
+      <button class="btn primary big" data-act="story-quiz">${ic('play', 'sm')} 다 읽었어요 · 3문제 풀기</button>
+      <button class="btn" data-act="story-again">${ic('refresh', 'sm')} 한 번 더 읽기</button>
       <button class="btn" data-act="watch-done">다 봤어요! 도장 찍기</button>
     </div>
     <div class="ext-links">
@@ -959,16 +1085,19 @@ function quizHTML() {
   }).join('');
   const n = q.opts.length;
   const fb = st.correct
-    ? `<div class="fb ok" role="status">${ic('check', 'sm')}<span><b>정답이에요!</b>${q.c ? ` ${q.c}${q.sub ? ' — ' + q.sub : ''}` : ''}</span></div>`
+    ? `<div class="fb ok" role="status">${ic('check', 'sm')}<span><b>맞았어요!</b>${s.age > 5 && q.c ? ` ${q.c}${q.sub ? ' — ' + q.sub : ''}` : ''}</span></div>`
     : st.wrong.length
-      ? `<div class="fb no" role="status">${ic('refresh', 'sm')}<span><b>다시 해 볼까요?</b> 힌트: ${q.hint}</span></div>`
+      ? `<div class="fb no" role="status">${ic('refresh', 'sm')}<span><b>괜찮아, 다시 골라 봐!</b>${s.age > 5 ? ' ' + q.hint : ''}</span></div>`
       : '';
-  const nextLabel = s.idx + 1 >= s.qs.length ? (s.mode === 'review' ? '결과 보기' : '결과 보기') : '다음 문제';
+  const nextLabel = s.idx + 1 >= s.qs.length ? '결과 보기' : '다음 문제';
+  const think = q.subject === 'm' && /패턴|규칙|비교|도형|많고|길이|가르기|묶어|수직선|덧셈|뺄셈|시계/.test(q.c || '');
   return `${lessonTop()}
+  ${replayBar('다시 듣기')}
   <div class="ls-body">
-    <div class="qcard card s-${q.subject}">
-      <div class="q-top">${badge(q.subject)}<span class="q-kind">${s.mode === 'review' ? '다시 도전' : (q.subject === 'r' ? '이야기 문제' : '연습 문제')}</span>
-        ${q.speak ? `<button class="listen-btn" data-act="speak" data-say="${enc(q.speak)}" data-lang="${q.lang || 'en-US'}">${ic('speaker', 'sm')} ${q.lang === 'en-US' ? (q.vis ? '발음 듣기' : '소리 듣기') : '낱말 듣기'}</button>` : ''}
+    <div class="qcard card s-${q.subject} ${s.age === 5 ? 'a5' : ''}">
+      <div class="q-top">${badge(q.subject)}<span class="q-kind">${s.mode === 'review' ? '다시 도전' : `놀이 ${s.idx + 1}`}</span>
+        ${think ? `<span class="think-tag">${ic('star', 'sm')} 생각 한 컷</span>` : ''}
+        ${q.subject === 'e' && q.speak ? `<button class="listen-btn" data-act="speak" data-say="${enc(q.speak)}" data-lang="${q.lang || 'en-US'}">${ic('speaker', 'sm')} ${q.lang === 'en-US' ? '소리 듣기' : '낱말 듣기'}</button>` : ''}
       </div>
       <h2 class="q-text">${q.p}</h2>
       ${q.vis ? `<div class="q-vis">${q.vis}</div>` : ''}
@@ -976,7 +1105,6 @@ function quizHTML() {
       <div class="fb-wrap">${fb}</div>
       ${st.correct ? `<div class="q-next"><button class="btn primary big" data-act="next-q">${nextLabel} ${ic('arrow', 'sm')}</button></div>` : ''}
     </div>
-    <p class="ls-tip">${s.mode === 'review' ? '맞히면 오답 목록에서 졸업해요.' : '틀려도 괜찮아요. 힌트를 보고 다시 골라 보세요.'}</p>
   </div>`;
 }
 
@@ -1007,6 +1135,7 @@ function resultHTML() {
   const next = nextIncomplete(s.child, s.subject);
   const msg = s.score === s.qs.length ? '모두 첫 시도에 맞혔어요. 완벽해요!' : s.score >= Math.ceil(s.qs.length * 0.6) ? '잘했어요! 오늘의 도장을 받았어요.' : '끝까지 해냈어요! 틀린 문제는 다시 풀며 익혀요.';
   const extra = s.subject === 'r' && s.story ? `<div class="res-parent"><b>오늘의 가정 연계 질문</b><p>${s.story.parent}</p></div>
+    <button class="btn" data-act="story-again">${ic('refresh', 'sm')} 같은 이야기 한 번 더 읽기</button>
     <div class="ext-links inline">
       <a class="ext-link" href="https://eunhee-log.github.io/english-books/" target="_blank" rel="noopener">${ic('book', 'sm')}<span><b>영어책 서랍</b></span>${ic('ext', 'sm')}</a>
       <a class="ext-link" href="https://eunhee-log.github.io/urijip-video/" target="_blank" rel="noopener">${ic('video', 'sm')}<span><b>영상서랍</b></span>${ic('ext', 'sm')}</a>
@@ -1044,6 +1173,8 @@ function answerOption(i) {
     }
     st.correct = true;
     sfx('ok');
+    clearTimeout(autoSpeakTimer);
+    speakSeq([{ t: '맞았어요!', lang: 'ko-KR' }]);
   } else {
     st.wrong.push(i);
     if (s.firstTry) {
@@ -1056,6 +1187,8 @@ function answerOption(i) {
       }
     }
     sfx('no');
+    clearTimeout(autoSpeakTimer);
+    speakSeq([{ t: '괜찮아. 다시 골라 봐.', lang: 'ko-KR' }]);
   }
   renderLesson();
 }
@@ -1112,6 +1245,174 @@ function finishReadingWatch() {
 }
 
 /* ============================================================
+   1분 레벨 테스트 — "딱 맞는 놀이 찾기" (압박·타이머 없음)
+   ============================================================ */
+let diag = null;
+let diagTimer = null;
+const DIAG_ORDER = ['k', 'm', 'e'];
+const DIAG_TOTAL_Q = DIAG_ORDER.length * 2;
+const DIAG_LV_NAME = { 1: 'Lv.1 입문 · 5세', 2: 'Lv.2 기초 · 6세', 3: 'Lv.3 도약 · 예비초' };
+
+function openDiag(child, retake) {
+  const c = child || learner;
+  stopSpeak();
+  clearTimeout(diagTimer);
+  diag = { child: c, retake: !!retake, stage: 'intro', step: 0, diff: 'mid', midOk: null, ans: null, levels: {}, spoke: null, _q: null, _key: '' };
+  document.body.classList.add('ls-open');
+  renderDiag();
+}
+function hideDiag() {
+  clearTimeout(diagTimer);
+  stopSpeak();
+  diag = null;
+  document.body.classList.remove('ls-open');
+  const el = document.getElementById('diag'); if (el) { el.innerHTML = ''; el.classList.remove('open'); }
+}
+function closeDiag(skip) {
+  const d = diag;
+  if (skip && d && !d.retake) LS.set(K.diagSkip(d.child), true);
+  hideDiag();
+  render();
+}
+function diagCur() {
+  if (!diag || diag.stage !== 'quiz') return null;
+  const subj = DIAG_ORDER[diag.step];
+  const key = subj + ':' + diag.diff;
+  if (!diag._q || diag._key !== key) {
+    const raw = DIAG[subj][diag.diff];
+    const age = diag.diff === 'easy' ? 5 : diag.diff === 'mid' ? 6 : 7;
+    diag._key = key;
+    diag._q = prepareQ(Object.assign({ id: 'dg-' + subj + '-' + diag.diff }, raw), subj, age);
+  }
+  return diag._q;
+}
+function renderDiag() {
+  const el = document.getElementById('diag'); if (!el || !diag) return;
+  let html = '';
+  if (diag.stage === 'intro') html = diagIntroHTML();
+  else if (diag.stage === 'quiz') html = diagQuizHTML();
+  else html = diagResultHTML();
+  el.innerHTML = `<div class="ls-wrap diag-wrap">${html}</div>`;
+  el.classList.add('open');
+  window.scrollTo(0, 0);
+  if (diag.stage === 'intro' && diag.spoke !== 'intro') {
+    diag.spoke = 'intro';
+    autoSpeak([{ t: '딱 맞는 놀이를 찾아볼까? 그림 놀이 여섯 개만 하면 돼.', lang: 'ko-KR' }]);
+  } else if (diag.stage === 'quiz') {
+    const key = diag.step + ':' + diag.diff;
+    const q = diagCur();
+    if (q && diag.spoke !== key) { diag.spoke = key; autoSpeak(q.audio); }
+  } else if (diag.stage === 'result' && diag.spoke !== 'result') {
+    diag.spoke = 'result';
+    autoSpeak([{ t: `찾았어! 한글 ${diag.levels.k}단계, 수학 ${diag.levels.m}단계, 영어 ${diag.levels.e}단계야.`, lang: 'ko-KR' }]);
+  }
+}
+function diagIntroHTML() {
+  return `<div class="d-top">
+      <button class="icon-btn" data-act="diag-close" aria-label="닫기">${ic('x')}</button>
+      <span class="d-kicker">1분 레벨 테스트</span>
+      <span class="d-count"></span>
+    </div>
+    <div class="diag-hero card">
+      <div class="d-hero-ic">${ic('star')}</div>
+      <h1>딱 맞는 놀이를<br>찾아볼까?</h1>
+      <p>그림 놀이 <b>6개</b>만 하면 끝나요.<br>틀려도 괜찮아요!</p>
+      <div class="d-subj-row">${['k', 'm', 'e'].map(sid => `<span class="d-subj s-${sid}">${badge(sid)}<b>2개씩</b></span>`).join('')}</div>
+      <button class="btn primary big d-start" data-act="diag-begin">${ic('play')} 시작하기</button>
+      ${diag.retake ? '' : `<button class="btn ghost d-skip" data-act="diag-skip">나중에 할게요</button>`}
+    </div>`;
+}
+function diagQuizHTML() {
+  const q = diagCur();
+  const subj = q.subject;
+  const st = diag.ans;
+  const total = DIAG_TOTAL_Q;
+  const qno = diag.step * 2 + (diag.diff === 'mid' ? 1 : 2);
+  const prog = Math.round((qno - 1 + (st ? 1 : 0)) / total * 100);
+  const opts = q.opts.map((o, i) => {
+    let cls = '';
+    if (st) { if (i === st.i) cls = st.ok ? 'correct' : 'wrong'; else cls = 'dim'; }
+    return `<button class="opt ${cls}" data-act="diag-opt" data-i="${i}" ${st ? 'disabled' : ''}>${o.h}</button>`;
+  }).join('');
+  return `<div class="d-top">
+      <button class="icon-btn" data-act="diag-close" aria-label="그만하기">${ic('x')}</button>
+      <div class="d-title"><span class="badge b-${subj}">${SUBJ[subj].tab}</span><b>${SUBJ[subj].tab} 놀이</b></div>
+      <div class="d-count">${qno} / ${total}</div>
+    </div>
+    <div class="ls-prog" aria-hidden="true"><i style="width:${prog}%"></i></div>
+    ${replayBar('다시 듣기')}
+    <div class="qcard card s-${subj} a5">
+      <div class="q-top"><span class="q-kind">그림 · 소리 놀이</span></div>
+      <h2 class="q-text">${q.p}</h2>
+      ${q.vis ? `<div class="q-vis">${q.vis}</div>` : ''}
+      <div class="opts cols-${q.opts.length}">${opts}</div>
+      <div class="fb-wrap">${st ? `<div class="fb ${st.ok ? 'ok' : 'no'}" role="status">${ic(st.ok ? 'check' : 'refresh', 'sm')}<span>${st.ok ? '<b>좋아!</b>' : '<b>괜찮아, 다음에 또 만나!</b>'}</span></div>` : ''}</div>
+    </div>`;
+}
+function diagResultHTML() {
+  const lv = diag.levels;
+  const row = (sid) => `<div class="dr-row s-${sid}"><span class="badge b-${sid}">${SUBJ[sid].tab}</span><b class="dr-lv">Lv.${lv[sid]}</b><span class="dr-name">${DIAG_LV_NAME[lv[sid]]}</span></div>`;
+  return `<div class="d-top"><span class="d-kicker">1분 레벨 테스트</span></div>
+    <div class="diag-res card">
+      <div class="d-hero-ic ok">${ic('check')}</div>
+      <h1>딱 맞는 놀이를 찾았어요!</h1>
+      <p>${LEARNERS[diag.child]}에게 맞는 놀이가 준비됐어요.</p>
+      <div class="dr-list">${row('k')}${row('m')}${row('e')}</div>
+      <p class="dr-note">마음에 안 들면 학부모 탭에서 언제든 바꿀 수 있어요.</p>
+      <button class="btn primary big d-start" data-act="diag-finish">${ic('play')} 시작하기</button>
+      <button class="btn ghost d-skip" data-act="diag-retry">다시 해 볼래</button>
+    </div>`;
+}
+function diagBegin() {
+  if (!diag) return;
+  stopSpeak();
+  diag.stage = 'quiz'; diag.step = 0; diag.diff = 'mid'; diag.midOk = null; diag.ans = null; diag._q = null; diag._key = ''; diag.spoke = null;
+  renderDiag();
+}
+function diagAnswer(i) {
+  if (!diag || diag.stage !== 'quiz' || diag.ans) return;
+  const q = diagCur();
+  const ok = !!(q.opts[i] && q.opts[i].ok);
+  diag.ans = { i, ok };
+  sfx(ok ? 'ok' : 'no');
+  clearTimeout(autoSpeakTimer);
+  speakSeq([{ t: ok ? '좋아!' : '괜찮아! 다음 거 해 볼까?', lang: 'ko-KR' }]);
+  renderDiag();
+  clearTimeout(diagTimer);
+  diagTimer = setTimeout(diagNext, 1150);
+}
+function diagNext() {
+  if (!diag || diag.stage !== 'quiz') return;
+  const subj = DIAG_ORDER[diag.step];
+  const ok = !!(diag.ans && diag.ans.ok);
+  if (diag.diff === 'mid') {
+    diag.midOk = ok;
+    diag.diff = ok ? 'hard' : 'easy';
+    diag.ans = null; diag._q = null; diag._key = '';
+    renderDiag();
+    return;
+  }
+  let lv = 2;
+  if (diag.midOk && ok) lv = 3;
+  else if (!diag.midOk && !ok) lv = 1;
+  diag.levels[subj] = lv;
+  diag.step += 1;
+  diag.diff = 'mid'; diag.midOk = null; diag.ans = null; diag._q = null; diag._key = '';
+  if (diag.step >= DIAG_ORDER.length) { diag.stage = 'result'; diag.spoke = null; clearTimeout(diagTimer); renderDiag(); return; }
+  renderDiag();
+}
+function diagFinish() {
+  if (!diag) return;
+  const c = diag.child;
+  applyDiagLevels(c, diag.levels);
+  learner = c; saveLearner();
+  state.tab = 'home';
+  hideDiag();
+  render();
+  toast('딱 맞는 놀이를 준비했어요');
+}
+
+/* ============================================================
    영상 모달 · 인쇄 · 탭
    ============================================================ */
 function openVideo(sid, age) {
@@ -1123,7 +1424,7 @@ function openVideo(sid, age) {
       <button class="icon-btn" data-act="video-close" aria-label="영상 닫기">${ic('x')}</button>
     </div>
     <div class="video-frame"><iframe id="vmFrame" src="https://www.youtube-nocookie.com/embed/${v.id}?rel=0&modestbranding=1&playsinline=1" title="${v.title}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>
-    <div class="vm-foot"><span>${v.note}</span><a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener">유튜브에서 열기 ${ic('ext', 'sm')}</a></div>
+    <div class="vm-foot"><span>${v.note}</span><span class="vm-actions"><button class="btn sm" data-act="video-replay">${ic('refresh', 'sm')} 한 번 더 보기</button><a href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener">유튜브에서 열기 ${ic('ext', 'sm')}</a></span></div>
   </div>`;
   m.classList.add('open');
   document.body.classList.add('modal-open');
@@ -1159,11 +1460,10 @@ function doPrint() {
    ============================================================ */
 const TABS = [
   { id: 'home', label: '홈', icon: 'home' },
-  { id: 'concepts', label: '개념 도감', icon: 'book' },
   { id: 'stamps', label: '도장판', icon: 'award' },
-  { id: 'report', label: '리포트', icon: 'chart' },
+  { id: 'concepts', label: '개념·영상', icon: 'book' },
   { id: 'worksheet', label: '워크지', icon: 'print' },
-  { id: 'settings', label: '설정', icon: 'gear' },
+  { id: 'parent', label: '학부모', icon: 'chart' },
 ];
 function renderTabs() {
   const nav = document.getElementById('tabbar');
@@ -1176,7 +1476,7 @@ function render() {
   if (state.tab === 'home') html = renderHome();
   else if (state.tab === 'concepts') html = renderConcepts();
   else if (state.tab === 'stamps') html = renderStamps();
-  else if (state.tab === 'report') html = renderReport();
+  else if (state.tab === 'parent') html = renderParent();
   else if (state.tab === 'worksheet') html = renderWorksheet();
   else html = renderSettings();
   view.className = `view view-${state.tab}`;
@@ -1197,11 +1497,12 @@ document.addEventListener('click', (e) => {
 
   /* 전역 */
   if (act === 'tab') { setTab(el.dataset.tab); return; }
-  if (act === 'learner') { learner = el.dataset.val === 'b' ? 'b' : 'a'; saveLearner(); render(); return; }
+  if (act === 'learner') { learner = el.dataset.val === 'b' ? 'b' : 'a'; saveLearner(); state.wsAge = null; render(); return; }
   if (act === 'age') { ages[learner] = Number(val); saveAges(); state.wsAge = null; render(); return; }
   if (act === 'speak') { speak(decodeURIComponent(el.dataset.say || ''), el.dataset.lang || 'ko-KR'); return; }
   if (act === 'video') { openVideo(el.dataset.subj, Number(el.dataset.age)); return; }
   if (act === 'video-close') { closeVideo(); return; }
+  if (act === 'video-replay') { const f = document.getElementById('vmFrame'); if (f) f.src = f.src; return; }
 
   /* 홈 · 개념 · 도장 · 리포트 */
   if (act === 'start') { startLesson(el.dataset.subj); return; }
@@ -1213,10 +1514,27 @@ document.addEventListener('click', (e) => {
   }
 
   /* 워크지 */
-  if (act === 'wssub') { state.wsSubject = val; render(); return; }
+  if (act === 'wssub') { state.wsSubject = val; state.wsAge = null; render(); return; }
+  if (act === 'wswrong') { state.wsWrong = !state.wsWrong; render(); return; }
   if (act === 'wsage') { state.wsAge = Number(val); render(); return; }
   if (act === 'wsreroll') { state.wsSeed += 1; render(); toast('새 조합으로 워크지를 만들었어요'); return; }
   if (act === 'wsprint') { doPrint(); return; }
+
+  /* 학부모 · 레벨 */
+  if (act === 'psub') { state.parentSub = val === 'settings' ? 'settings' : 'report'; window.scrollTo(0, 0); render(); return; }
+  if (act === 'setlv') {
+    const c = el.dataset.child === 'b' ? 'b' : 'a'; const sj = el.dataset.subj; const v = Number(val);
+    setSubjectLevel(c, sj, v); render();
+    toast(`${LEARNERS[c]} ${SUBJ[sj].tab} Lv.${v}로 바꿨어요`); return;
+  }
+  if (act === 'diag-open') { openDiag(learner, false); return; }
+  if (act === 'diag-start') { openDiag(el.dataset.child || learner, true); return; }
+  if (act === 'diag-begin') { diagBegin(); return; }
+  if (act === 'diag-opt') { diagAnswer(Number(el.dataset.i)); return; }
+  if (act === 'diag-close') { closeDiag(true); return; }
+  if (act === 'diag-skip') { closeDiag(true); return; }
+  if (act === 'diag-retry') { if (diag) openDiag(diag.child, diag.retake); return; }
+  if (act === 'diag-finish') { diagFinish(); return; }
 
   /* 설정 */
   if (act === 'defage') {
@@ -1242,12 +1560,15 @@ document.addEventListener('click', (e) => {
   if (act === 'cv-toggle') { if (session) { session.conceptVideo = !session.conceptVideo; renderLesson(); } return; }
   if (act === 'concept-next') {
     if (!session) return;
+    stopSpeak();
     session.qs = pickQuestions(session.subject, session.age, 5);
     session.idx = 0; session.score = 0; session.firstTry = true; session.qstate = { wrong: [], correct: false };
-    session.stage = 'quiz';
+    session.stage = 'quiz'; session.spoke = null;
     renderLesson(); return;
   }
   if (act === 'story-quiz') { startQuizFromStory(); return; }
+  if (act === 'story-again') { replayStory(); return; }
+  if (act === 'replay') { stopSpeak(); if (diag) speakSeq(diagCur() ? diagCur().audio : []); else if (session) speakSeq(lessonAudio()); return; }
   if (act === 'watch-done') { finishReadingWatch(); return; }
   if (act === 'option') { answerOption(Number(el.dataset.i)); return; }
   if (act === 'next-q') { nextQuestion(); return; }
@@ -1270,3 +1591,4 @@ window.addEventListener('resize', () => { if (state.tab === 'worksheet') fitShee
 
 /* 시작 */
 render();
+if (!diagDone(learner) && !diagSkipped(learner)) openDiag(learner, false);
