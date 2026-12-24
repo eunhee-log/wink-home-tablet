@@ -325,20 +325,28 @@ function videoCard(sid, age, compact = false) {
 }
 
 /* ============================================================
-   홈
+   홈 (v4 — 루루 탐험대 동화풍)
    ============================================================ */
+const HOME_EMOJI = { k: '📖', m: '🔢', e: '🎈', r: '🌈' };
 function renderHome() {
-  const doneFlag = diagDone(learner);
+  const doneFlag = diagDone(learner) && lv4Done(learner);
+  const rec = getLv4(learner);
 
-  const hero = !doneFlag ? `<section class="lt-hero card" aria-label="레벨 테스트">
-      <span class="lt-hero-ic">${ic('star')}</span>
-      <div class="lt-hero-t">
-        <span class="lt-kick">1분 레벨 테스트</span>
-        <b>딱 맞는 놀이를 먼저 찾아볼까?</b>
-        <span>그림 놀이 6개만 하면 끝나요.</span>
+  const hero = `<section class="lulu-hero card" aria-label="루루 탐험대 소개">
+      <div class="lulu-banner-wrap"><img class="lulu-banner" src="assets/lulu_banner.webp" alt="탐험 모자를 쓴 토끼 루루와 아기 사자 친구가 종이비행기와 별 사이에서 웃고 있어요" width="1600" height="400" decoding="async"></div>
+      <div class="lulu-copy">
+        <span class="lulu-kick">루루 탐험대 · 오늘의 15분 홈스쿨</span>
+        <h2>루루랑 오늘도<br>신나는 탐험 한 칸!</h2>
+        <p>한글 · 수학 · 영어 · 독서를 그림과 소리로 놀며 배워요.<br>하루 15분, 엄마아빠와 함께하는 작은 탐험이에요.</p>
+        ${!doneFlag ? `<button class="btn primary big lt-hero-btn" data-act="diag-open">${ic('star', 'sm')} 레벨 체크 시작하기</button>
+          <span class="lulu-note">부모님 체크 + 아이와 5분 확인 놀이 · 의료 진단 아님, 가정 성장 참고용</span>`
+        : `<div class="lulu-chips">${LEVEL_CHECK.areas.map(a => `<span class="lulu-chip s-${a.id}"><b>${a.name}</b> ${rec.areas[a.id] ? rec.areas[a.id].stage : '-'}단계</span>`).join('')}</div>
+          <div class="lulu-hero-btns">
+            <button class="btn primary big lt-hero-btn" data-act="diag-open">${ic('refresh', 'sm')} 레벨 체크 다시 하기</button>
+            <button class="btn" data-act="lv-view">${ic('book', 'sm')} 레벨 체크 리포트 보기</button>
+          </div>`}
       </div>
-      <button class="btn primary big lt-hero-btn" data-act="diag-open">${ic('play')} 레벨 테스트 시작하기</button>
-    </section>` : '';
+    </section>`;
 
   const cards = ORDER.map(sid => {
     const s = SUBJ[sid];
@@ -349,8 +357,8 @@ function renderHome() {
     const say = `${s.name} ${lv}단계. ${line}. 시작하려면 시작하기를 눌러 봐.`;
     return `<article class="kc card s-${sid} ${ok ? 'done' : ''}">
       <div class="kc-top">
-        <span class="badge b-${sid}">${s.tab}</span>
-        <span class="lv-badge ${doneFlag ? 'rec' : ''}">Lv.${lv}${doneFlag ? ' 추천' : ''}</span>
+        <span class="kc-emo" aria-hidden="true">${HOME_EMOJI[sid] || '✨'}</span>
+        <div class="kc-tags"><span class="badge b-${sid}">${s.tab}</span><span class="lv-badge ${doneFlag ? 'rec' : ''}">Lv.${lv}${doneFlag ? ' 추천' : ''}</span></div>
       </div>
       <div class="kc-name">${s.name}</div>
       <div class="kc-line">${line}</div>
@@ -373,28 +381,35 @@ function renderHome() {
     </button>`;
   }).join('');
   const thinkDefs = [
-    { kind: 'sudoku', e: '🔢', title: '4×4 스도쿠', sub: '그림으로 빈칸 채우기' },
+    { kind: 'sudoku', e: '🔢', title: '4×4 그림 스도쿠', sub: '그림으로 빈칸 채우기' },
     { kind: 'go', e: '⚫', title: '미니 바둑', sub: '따먹기 · AI · 2인 대결' },
     { kind: 'chess', e: '♞', title: '미니 체스', sub: '말 움직이기 퍼즐' },
     { kind: 'creator', e: '✏️', title: '이야기 만들기', sub: '고르고 그려서 나만의 그림책' },
   ];
-  const thinkCards = thinkDefs.map(c => `<button class="play-card card" data-act="open-play" data-play="${c.kind}" aria-label="${c.title} 열기">
-      <span class="ply-ic">${c.e}</span>
-      <span class="ply-t"><b>${c.title}</b><span>${c.sub}</span></span>
-      <span class="ply-go">${ic('arrow', 'sm')}</span>
-    </button>`).join('');
+  const thinkCards = thinkDefs.map(c => {
+    const w = PLAY_WHY[c.kind] || { tag: '', srcShort: '', why: '' };
+    return `<button class="play-card card why-card" data-act="open-play" data-play="${c.kind}" aria-label="${c.title} 열기">
+      <span class="ply-top"><span class="ply-why-tag">${w.tag}</span><span class="ply-src">${w.srcShort}</span></span>
+      <span class="ply-why"><b>왜 넣었나요?</b> ${w.why}</span>
+      <span class="ply-main">
+        <span class="ply-ic" aria-hidden="true">${c.e}</span>
+        <span class="ply-t"><b>${c.title}</b><span>${c.sub}</span></span>
+        <span class="ply-go">${ic('arrow', 'sm')}</span>
+      </span>
+    </button>`;
+  }).join('');
 
   return `
   <header class="kid-top">
-    <div class="kid-brand"><span class="mark">${ic('home')}</span><h1>오늘의 15분 홈스쿨</h1></div>
+    <div class="kid-brand"><span class="mark" aria-hidden="true">${ic('home')}</span><h1>오늘의 15분 홈스쿨</h1><span class="brand-tag">루루 탐험대</span></div>
     ${learnerSwitch()}
   </header>
   ${hero}
-  <div class="kid-sub"><h2>오늘 할 놀이</h2></div>
+  <div class="kid-sub"><h2>오늘 할 놀이</h2><span>하루 15분 · 과목마다 딱 맞는 단계로</span></div>
   <div class="kc-grid">${cards}</div>
   <div class="kid-sub"><h2>읽어 주는 그림책</h2><span>한 문장씩 불이 켜지며 읽어 줘요</span></div>
   <div class="bk-shelf">${shelf}</div>
-  <div class="kid-sub"><h2>생각 놀이</h2><span>스도쿠 · 바둑 · 체스 · 이야기 만들기</span></div>
+  <div class="kid-sub"><h2>생각 놀이터</h2><span>스도쿠 · 바둑 · 체스 · 이야기 — 왜 넣었는지와 연구 근거를 함께 적었어요</span></div>
   <div class="play-grid">${thinkCards}</div>
   `;
 }
@@ -575,6 +590,8 @@ function todayParentQuestion(child) {
 }
 function levelCardHTML(id) {
   const done = diagDone(id);
+  const rec = getLv4(id);
+  const sv = rec ? socialVerdict(rec.social) : null;
   const rows = ORDER.map(sid => {
     const cur = levelOf(id, sid);
     const btn = (v) => `<button class="lv-btn ${cur === v ? 'on' : ''}" data-act="setlv" data-child="${id}" data-subj="${sid}" data-val="${v}" aria-pressed="${cur === v}">Lv.${v}</button>`;
@@ -583,10 +600,19 @@ function levelCardHTML(id) {
         <div class="lv-seg" role="group" aria-label="${LEARNERS[id]} ${SUBJ[sid].tab} 레벨">${btn(1)}${btn(2)}${btn(3)}</div>
       </div>`;
   }).join('');
+  const mini = rec ? `<div class="lv4-mini">
+      ${LEVEL_CHECK.areas.map(a => { const r = rec.areas[a.id] || {}; const st = a.stages[(r.stage || 2) - 1]; return `<div class="lvm-row s-${a.id}"><span class="lvm-name">${a.name}</span><b>${r.stage || '-'}단계</b><em>${st.name}</em></div>`; }).join('')}
+      <div class="lvm-row s-soc"><span class="lvm-name">사회성</span><b>${sv && sv.consult ? '상담 권장 신호' : '걱정 없음'}</b><em>K-DST 추가 신호 자주 ${sv ? sv.freq : 0}개 · 아직 어려워요 ${sv ? sv.hard : 0}개</em></div>
+      <div class="lv4-mini-ops">
+        <button class="btn sm" data-act="lv-view" data-child="${id}">${ic('book', 'sm')} 리포트 보기</button>
+        <button class="btn sm" data-act="lv-print" data-child="${id}">${ic('print', 'sm')} 리포트 인쇄·저장</button>
+      </div>
+    </div>` : '';
   return `<div class="lv-card card ${learner === id ? 'on' : ''}">
-    <div class="lv-head"><span class="lv-who">${ic(id === 'a' ? 'star' : 'moon', 'sm')}${LEARNERS[id]}</span><span class="lv-state">${done ? '진단 완료' : `진단 전 · 기본 Lv.${ages[id] - 4}`}</span></div>
+    <div class="lv-head"><span class="lv-who">${ic(id === 'a' ? 'star' : 'moon', 'sm')}${LEARNERS[id]}</span><span class="lv-state">${rec ? '레벨 체크 완료' : (done ? '진단 완료' : `진단 전 · 기본 Lv.${ages[id] - 4}`)}</span></div>
     ${rows}
-    <div class="lv-foot"><button class="btn sm" data-act="diag-start" data-child="${id}">${ic('refresh', 'sm')} 레벨 테스트 다시 보기</button></div>
+    ${mini}
+    <div class="lv-foot"><button class="btn sm" data-act="diag-start" data-child="${id}">${ic('refresh', 'sm')} ${rec ? '레벨 체크 다시 하기' : '레벨 체크 하기'}</button></div>
   </div>`;
 }
 function renderParent() {
@@ -1412,171 +1438,452 @@ function finishReadingWatch() {
 }
 
 /* ============================================================
-   1분 레벨 테스트 — "딱 맞는 놀이 찾기" (압박·타이머 없음)
+   v4 — 레벨 체크 (루루 탐험대)
+   ① 부모 체크리스트 → ② 아이와 확인 미니 문제 → ③ 사회성·상호작용(영검 K-DST)
+   · 의료 진단·서열화 아님 · 가정 성장 참고용 · wh_lv4_{아이} 저장
    ============================================================ */
+const K4 = { lv4: (c) => `wh_lv4_${c}` };
+const LV4_TOTAL_STEPS = 5; // 한글 · 수학 · 영어 · 말하기·어휘 · 사회성
+const LV4_PARENT_OPTS = [{ v: 2, l: '예' }, { v: 1, l: '가끔' }, { v: 0, l: '아직' }];
 let diag = null;
 let diagTimer = null;
-const DIAG_ORDER = ['k', 'm', 'e'];
-const DIAG_TOTAL_Q = DIAG_ORDER.length * 2;
-const DIAG_LV_NAME = { 1: 'Lv.1 입문 · 5세', 2: 'Lv.2 기초 · 6세', 3: 'Lv.3 도약 · 예비초' };
 
+function getLv4(child) { const r = LS.get(K4.lv4(child || learner), null); return r && r.areas ? r : null; }
+function lv4Done(child) { return !!getLv4(child); }
+function lv4Area(id) { return LEVEL_CHECK.areas.find(a => a.id === id); }
+function lv4ParentStage(sum, max) {
+  const r = max ? sum / max : 0;
+  if (r < 0.25) return 1;
+  if (r < 0.5) return 2;
+  if (r < 0.8) return 3;
+  return 4;
+}
+function socialVerdict(soc) {
+  const b = (soc && soc.basic) || [], x = (soc && soc.extra) || [];
+  const good = b.filter(v => v === 0).length;
+  const someB = b.filter(v => v === 1).length;
+  const hard = b.filter(v => v === 2).length;
+  const someX = x.filter(v => v === 1).length;
+  const freq = x.filter(v => v === 2).length;
+  const filled = b.length === SOCIAL_CHECK.basic.length && x.length === SOCIAL_CHECK.extra.length && b.every(v => v !== null && v !== undefined) && x.every(v => v !== null && v !== undefined);
+  return { good, someB, hard, someX, freq, consult: freq >= 1 || hard >= 3, filled };
+}
+function lv4SpeakSummary(areas) {
+  const nm = (id, label) => `${label} ${areas[id] ? areas[id].stage : '-'}단계`;
+  return `레벨 체크 결과야. ${nm('k', '한글')}, ${nm('m', '수학')}, ${nm('e', '영어')}, ${nm('sp', '말하기')}.`;
+}
 function openDiag(child, retake) {
   const c = child || learner;
-  stopSpeak();
-  clearTimeout(diagTimer);
-  diag = { child: c, retake: !!retake, stage: 'intro', step: 0, diff: 'mid', midOk: null, ans: null, levels: {}, spoke: null, _q: null, _key: '' };
+  stopSpeak(); clearTimeout(diagTimer);
+  diag = { child: c, retake: !!retake, saved: null, stage: 'intro', areaIdx: 0, answers: {}, parentScores: {}, results: {}, probe: null, social: { basic: [], extra: [] }, spoke: null };
+  document.body.classList.add('ls-open');
+  renderDiag();
+}
+function openLv4Report(child) {
+  const c = child || learner; const rec = getLv4(c);
+  if (!rec) { openDiag(c, true); return; }
+  stopSpeak(); clearTimeout(diagTimer);
+  diag = { child: c, retake: true, saved: rec, stage: 'result', areaIdx: LEVEL_CHECK.areas.length, answers: {}, parentScores: {},
+    results: JSON.parse(JSON.stringify(rec.areas)), probe: null, spoke: 'result',
+    social: { basic: ((rec.social && rec.social.basic) || []).slice(), extra: ((rec.social && rec.social.extra) || []).slice() } };
   document.body.classList.add('ls-open');
   renderDiag();
 }
 function hideDiag() {
-  clearTimeout(diagTimer);
-  stopSpeak();
+  clearTimeout(diagTimer); stopSpeak();
   diag = null;
   document.body.classList.remove('ls-open');
   const el = document.getElementById('diag'); if (el) { el.innerHTML = ''; el.classList.remove('open'); }
 }
 function closeDiag(skip) {
   const d = diag;
-  if (skip && d && !d.retake) LS.set(K.diagSkip(d.child), true);
+  if (skip && d && !d.retake && !d.saved) LS.set(K.diagSkip(d.child), true);
   hideDiag();
   render();
 }
 function diagCur() {
-  if (!diag || diag.stage !== 'quiz') return null;
-  const subj = DIAG_ORDER[diag.step];
-  const key = subj + ':' + diag.diff;
-  if (!diag._q || diag._key !== key) {
-    const raw = DIAG[subj][diag.diff];
-    const age = diag.diff === 'easy' ? 5 : diag.diff === 'mid' ? 6 : 7;
-    diag._key = key;
-    diag._q = prepareQ(Object.assign({ id: 'dg-' + subj + '-' + diag.diff }, raw), subj, age);
-  }
-  return diag._q;
+  if (!diag || diag.stage !== 'probe' || !diag.probe) return null;
+  const p = diag.probe; const area = lv4Area(p.areaId); const q = area.probes[p.stage];
+  const audio = q.audio || [{ t: q.read || (plainText(q.p) + ' ' + (q.opts || []).map(plainText).join(', ')), lang: 'ko-KR' }];
+  return Object.assign({}, q, { areaId: p.areaId, stageNo: p.stage, areaName: area.name, audio });
+}
+function diagAudio() { const q = diagCur(); return q ? q.audio : []; }
+function diagProgress() {
+  if (!diag) return 0;
+  let x = 0;
+  if (diag.stage === 'result') x = LV4_TOTAL_STEPS;
+  else if (diag.stage === 'social') x = 4;
+  else if (diag.stage === 'areadone') x = diag.areaIdx + 0.85;
+  else if (diag.stage === 'probe') x = diag.areaIdx + 0.5;
+  else x = diag.areaIdx;
+  return Math.max(0, Math.min(100, Math.round(x / LV4_TOTAL_STEPS * 100)));
+}
+function diagTop(kick, right, closeAct) {
+  return `<div class="d-top">
+      <button class="icon-btn" data-act="${closeAct || 'diag-close'}" aria-label="닫기">${ic('x')}</button>
+      <span class="d-kicker">${kick}</span>
+      <span class="d-count">${right || ''}</span>
+    </div>`;
 }
 function renderDiag() {
   const el = document.getElementById('diag'); if (!el || !diag) return;
   let html = '';
-  if (diag.stage === 'intro') html = diagIntroHTML();
-  else if (diag.stage === 'quiz') html = diagQuizHTML();
-  else html = diagResultHTML();
-  el.innerHTML = `<div class="ls-wrap diag-wrap">${html}</div>`;
+  if (diag.stage === 'intro') html = lvIntroHTML();
+  else if (diag.stage === 'parent') html = lvParentHTML();
+  else if (diag.stage === 'probe') html = lvProbeHTML();
+  else if (diag.stage === 'areadone') html = lvAreaDoneHTML();
+  else if (diag.stage === 'social') html = lvSocialHTML();
+  else html = lvResultHTML();
+  el.innerHTML = `<div class="ls-wrap diag-wrap v4diag">${html}</div>`;
   el.classList.add('open');
-  window.scrollTo(0, 0);
+  if (el.scrollTo) el.scrollTo(0, 0);
   if (diag.stage === 'intro' && diag.spoke !== 'intro') {
     diag.spoke = 'intro';
-    autoSpeak([{ t: '딱 맞는 놀이를 찾아볼까? 그림 놀이 여섯 개만 하면 돼.', lang: 'ko-KR' }]);
-  } else if (diag.stage === 'quiz') {
-    const key = diag.step + ':' + diag.diff;
+    autoSpeak([{ t: '루루 탐험대 레벨 체크. 부모님이 먼저 체크하고, 아이와 함께 확인 놀이를 해 볼까?', lang: 'ko-KR' }]);
+  } else if (diag.stage === 'probe') {
     const q = diagCur();
-    if (q && diag.spoke !== key) { diag.spoke = key; autoSpeak(q.audio); }
+    const key = `${diag.areaIdx}:${diag.probe.stage}:${diag.probe.count || 0}`;
+    if (q && q.type !== 'talk' && diag.spoke !== key) { diag.spoke = key; autoSpeak(q.audio); }
   } else if (diag.stage === 'result' && diag.spoke !== 'result') {
     diag.spoke = 'result';
-    autoSpeak([{ t: `찾았어! 한글 ${diag.levels.k}단계, 수학 ${diag.levels.m}단계, 영어 ${diag.levels.e}단계야.`, lang: 'ko-KR' }]);
+    autoSpeak([{ t: lv4SpeakSummary(diag.results), lang: 'ko-KR' }]);
   }
 }
-function diagIntroHTML() {
-  return `<div class="d-top">
-      <button class="icon-btn" data-act="diag-close" aria-label="닫기">${ic('x')}</button>
-      <span class="d-kicker">1분 레벨 테스트</span>
-      <span class="d-count"></span>
+function lvIntroHTML() {
+  return `${diagTop('루루 탐험대 · 레벨 체크', '')}
+  <div class="diag-hero lv-intro card">
+    <div class="lv-intro-head">
+      <img class="lv-intro-img" src="assets/lulu_duo.webp" alt="탐험 모자를 쓴 토끼 루루와 아기 사자 친구" width="256" height="186">
+      <div class="lv-intro-t">
+        <span class="lv-kick">전문가 기준 · 가정 성장 참고용</span>
+        <h1>아이에게 딱 맞는<br>놀이를 찾아볼까?</h1>
+        <p>부모님이 먼저 체크하고, 아이와 5분 확인 놀이를 해요.<br>틀려도 괜찮아요. 정답을 매기는 시험이 아니에요!</p>
+      </div>
     </div>
-    <div class="diag-hero card">
-      <div class="d-hero-ic">${ic('star')}</div>
-      <h1>딱 맞는 놀이를<br>찾아볼까?</h1>
-      <p>그림 놀이 <b>6개</b>만 하면 끝나요.<br>틀려도 괜찮아요!</p>
-      <div class="d-subj-row">${['k', 'm', 'e'].map(sid => `<span class="d-subj s-${sid}">${badge(sid)}<b>2개씩</b></span>`).join('')}</div>
-      <button class="btn primary big d-start" data-act="diag-begin">${ic('play')} 시작하기</button>
-      ${diag.retake ? '' : `<button class="btn ghost d-skip" data-act="diag-skip">나중에 할게요</button>`}
-    </div>`;
+    <div class="lv-steps">
+      <div class="lv-step-i"><span class="lv-step-n">1</span><div><b>부모님 체크리스트</b><span>영역마다 5~6문항 · 예 / 가끔 / 아직</span></div></div>
+      <div class="lv-step-i"><span class="lv-step-n">2</span><div><b>아이와 5분 확인 미니 문제</b><span>체크 결과에 맞는 문제를 바로 풀어 봐요</span></div></div>
+      <div class="lv-step-i"><span class="lv-step-n">3</span><div><b>단계별 오늘의 15분 놀이 추천</b><span>한글 · 수학 · 영어 · 말하기·어휘 1~4단계</span></div></div>
+      <div class="lv-step-i"><span class="lv-step-n">4</span><div><b>사회성 · 상호작용 체크 (영검 기준)</b><span>K-DST 사회성 영역 · 기질과 상담 권장 신호 구분</span></div></div>
+    </div>
+    <div class="lv-notice">${LEVEL_NOTICE}</div>
+    <div class="lv-basis-mini">
+      <b>전문가 근거</b>
+      <span>한글 · ${LEVEL_CHECK.areas[0].basis}</span>
+      <span>수학 · ${LEVEL_CHECK.areas[1].basis}</span>
+      <span>영어 · ${LEVEL_CHECK.areas[2].basis}</span>
+      <span>말하기 · ${LEVEL_CHECK.areas[3].basis}</span>
+      <span>사회성 · ${SOCIAL_CHECK.basis} · 의료 진단 대체 아님</span>
+    </div>
+    <button class="btn primary big d-start" data-act="lv-begin">${ic('play')} 레벨 체크 시작하기</button>
+    ${diag.retake ? '' : `<button class="btn ghost d-skip" data-act="diag-skip">나중에 할게요</button>`}
+  </div>`;
 }
-function diagQuizHTML() {
-  const q = diagCur();
-  const subj = q.subject;
-  const st = diag.ans;
-  const total = DIAG_TOTAL_Q;
-  const qno = diag.step * 2 + (diag.diff === 'mid' ? 1 : 2);
-  const prog = Math.round((qno - 1 + (st ? 1 : 0)) / total * 100);
+function lvParentHTML() {
+  const area = LEVEL_CHECK.areas[diag.areaIdx];
+  const ans = diag.answers[area.id] || (diag.answers[area.id] = area.parent.map(() => null));
+  const doneN = ans.filter(v => v !== null && v !== undefined).length;
+  return `${diagTop(`레벨 체크 · ${diag.areaIdx + 1} / ${LV4_TOTAL_STEPS}`, `${doneN} / ${area.parent.length}`, 'lv-quit')}
+  <div class="ls-prog" aria-hidden="true"><i style="width:${diagProgress()}%"></i></div>
+  <div class="lv-head-card s-${area.id}">
+    <span class="lv-emoji">${area.emoji}</span>
+    <div class="lv-head-t"><span class="badge b-${area.id}">${area.full}</span><h1>부모님 체크</h1><p>최근 2주 아이 모습에 가장 가까운 것을 골라 주세요.</p></div>
+  </div>
+  <div class="lv-plist card">
+    ${area.parent.map((q, i) => `<div class="lv-pitem ${ans[i] !== null && ans[i] !== undefined ? 'done' : ''}">
+      <span class="lv-pno">${i + 1}</span>
+      <p>${q}</p>
+      <div class="lv-popt" role="group" aria-label="${esc(q)}">
+        ${LV4_PARENT_OPTS.map(o => `<button class="lv-po ${ans[i] === o.v ? 'on' : ''}" data-act="lv-parent" data-i="${i}" data-v="${o.v}" aria-pressed="${ans[i] === o.v}">${o.l}</button>`).join('')}
+      </div>
+    </div>`).join('')}
+  </div>
+  <div class="lv-basis card"><b>이 영역의 전문가 근거</b><span>${area.basis}</span></div>
+  <div class="lv-actions">
+    <button class="btn ghost" data-act="lv-prev">${diag.areaIdx ? '이전 영역' : '처음으로'}</button>
+    <button class="btn primary big" data-act="lv-to-probe" ${doneN === area.parent.length ? '' : 'disabled'}>아이와 5분 확인 놀이 ${ic('arrow', 'sm')}</button>
+  </div>`;
+}
+function lvProbeHTML() {
+  const q = diagCur(); const p = diag.probe; const area = lv4Area(p.areaId); const st = p.answered;
+  const talk = q.type === 'talk';
+  const cols = q.opts.length === 3 ? 3 : 2;
   const opts = q.opts.map((o, i) => {
     let cls = '';
     if (st) { if (i === st.i) cls = st.ok ? 'correct' : 'wrong'; else cls = 'dim'; }
-    return `<button class="opt ${cls}" data-act="diag-opt" data-i="${i}" ${st ? 'disabled' : ''}>${o.h}</button>`;
+    return `<button class="opt ${cls}" data-act="lv-probe-opt" data-i="${i}" ${st ? 'disabled' : ''}>${o}</button>`;
   }).join('');
-  return `<div class="d-top">
-      <button class="icon-btn" data-act="diag-close" aria-label="그만하기">${ic('x')}</button>
-      <div class="d-title"><span class="badge b-${subj}">${SUBJ[subj].tab}</span><b>${SUBJ[subj].tab} 놀이</b></div>
-      <div class="d-count">${qno} / ${total}</div>
-    </div>
-    <div class="ls-prog" aria-hidden="true"><i style="width:${prog}%"></i></div>
-    ${replayBar('다시 듣기')}
-    <div class="qcard card s-${subj} a5">
-      <div class="q-top"><span class="q-kind">그림 · 소리 놀이</span></div>
-      <h2 class="q-text">${q.p}</h2>
-      ${q.vis ? `<div class="q-vis">${q.vis}</div>` : ''}
-      <div class="opts cols-${q.opts.length}">${opts}</div>
-      <div class="fb-wrap">${st ? `<div class="fb ${st.ok ? 'ok' : 'no'}" role="status">${ic(st.ok ? 'check' : 'refresh', 'sm')}<span>${st.ok ? '<b>좋아!</b>' : '<b>괜찮아, 다음에 또 만나!</b>'}</span></div>` : ''}</div>
-    </div>`;
+  const fb = st ? `<div class="fb ${st.ok ? 'ok' : 'no'}" role="status">${ic(st.ok ? 'check' : 'refresh', 'sm')}<span>${st.ok ? `<b>${talk ? '좋아요!' : (q.ok || '좋아!')}</b>${talk ? ' 아이의 모습을 잘 살폈어요.' : ''}` : `<b>${talk ? '괜찮아요.' : (q.no || '괜찮아!')}</b>${talk ? ' 지금 모습 그대로가 참고가 돼요.' : ''}`}</span></div>` : '';
+  return `${diagTop(`아이와 확인 놀이 · ${diag.areaIdx + 1} / ${LV4_TOTAL_STEPS}`, `${(p.count || 0) + 1}번째`, 'lv-quit')}
+  <div class="ls-prog" aria-hidden="true"><i style="width:${diagProgress()}%"></i></div>
+  <div class="lv-probe-head">
+    <span class="badge b-${area.id}">${area.full}</span>
+    <span class="lv-probe-kid">${ic(diag.child === 'a' ? 'star' : 'moon', 'sm')} ${LEARNERS[diag.child]}와 함께</span>
+    ${talk ? '' : `<button class="listen-btn" data-act="replay">${ic('speaker', 'sm')} 다시 듣기</button>`}
+  </div>
+  <div class="qcard card s-${area.id} a5 lv-probe ${talk ? 'talk' : ''}">
+    <div class="q-top"><span class="q-kind">${talk ? '부모님이 지켜보고 골라요 · 관찰 미니 체크' : '아이와 같이 하는 확인 놀이'}</span></div>
+    <h2 class="q-text">${q.p}</h2>
+    ${q.sentence ? `<div class="lv-sentence">${q.sentence}</div>` : ''}
+    ${q.vis ? `<div class="q-vis">${q.vis}</div>` : ''}
+    ${q.guide ? `<p class="lv-guide">${q.guide}</p>` : ''}
+    <div class="opts cols-${cols}">${opts}</div>
+    <div class="fb-wrap">${fb}</div>
+  </div>`;
 }
-function diagResultHTML() {
-  const lv = diag.levels;
-  const row = (sid) => `<div class="dr-row s-${sid}"><span class="badge b-${sid}">${SUBJ[sid].tab}</span><b class="dr-lv">Lv.${lv[sid]}</b><span class="dr-name">${DIAG_LV_NAME[lv[sid]]}</span></div>`;
-  return `<div class="d-top"><span class="d-kicker">1분 레벨 테스트</span></div>
-    <div class="diag-res card">
-      <div class="d-hero-ic ok">${ic('check')}</div>
-      <h1>딱 맞는 놀이를 찾았어요!</h1>
-      <p>${LEARNERS[diag.child]}에게 맞는 놀이가 준비됐어요.</p>
-      <div class="dr-list">${row('k')}${row('m')}${row('e')}</div>
-      <p class="dr-note">마음에 안 들면 학부모 탭에서 언제든 바꿀 수 있어요.</p>
-      <button class="btn primary big d-start" data-act="diag-finish">${ic('play')} 시작하기</button>
-      <button class="btn ghost d-skip" data-act="diag-retry">다시 해 볼래</button>
-    </div>`;
+function lvAreaDoneHTML() {
+  const area = LEVEL_CHECK.areas[diag.areaIdx]; const res = diag.results[area.id];
+  const stage = area.stages[res.stage - 1];
+  const next = LEVEL_CHECK.areas[diag.areaIdx + 1];
+  return `${diagTop(`레벨 체크 · ${diag.areaIdx + 1} / ${LV4_TOTAL_STEPS}`, '', 'lv-quit')}
+  <div class="ls-prog" aria-hidden="true"><i style="width:${diagProgress()}%"></i></div>
+  <div class="lv-done card s-${area.id}">
+    <span class="lv-emoji">${area.emoji}</span>
+    <span class="lv-done-kick">${area.full} · 부모 체크와 확인 놀이를 함께 본 결과</span>
+    <div class="lv-done-stage"><b>${res.stage}단계</b><span>${stage.name}</span></div>
+    <p class="lv-done-desc">${stage.desc}</p>
+    <div class="lv-play-box"><span>오늘의 15분 놀이 추천</span><b>${stage.play}</b></div>
+    <span class="lv-basis-line">근거 · ${area.basis}</span>
+  </div>
+  <div class="lv-actions">
+    <button class="btn primary big" data-act="lv-next-area">${next ? `다음 영역 · ${next.name} ${ic('arrow', 'sm')}` : `사회성 · 상호작용 체크 ${ic('arrow', 'sm')}`}</button>
+  </div>`;
+}
+function lvSocialHTML() {
+  const sc = SOCIAL_CHECK; const s = diag.social;
+  const basicAns = s.basic, extraAns = s.extra;
+  const doneN = basicAns.filter(v => v !== null && v !== undefined).length + extraAns.filter(v => v !== null && v !== undefined).length;
+  const totalN = sc.basic.length + sc.extra.length;
+  return `${diagTop('사회성 · 상호작용 체크 (영검 기준)', `${doneN} / ${totalN}`, 'lv-quit')}
+  <div class="ls-prog" aria-hidden="true"><i style="width:${diagProgress()}%"></i></div>
+  <div class="lv-head-card s-soc">
+    <span class="lv-emoji">${sc.emoji}</span>
+    <div class="lv-head-t"><span class="badge b-soc">${sc.full}</span><h1>사회성 · 상호작용 체크</h1><p>질병관리청 K-DST 개정판 54~71개월 사회성 영역을 참고했어요.</p></div>
+  </div>
+  <div class="lv-notice"><b>먼저 읽어 주세요.</b> ${sc.notice} <em>(출처: 질병관리청 한국 영유아 발달선별검사 K-DST 개정판 54~71개월 기준 · 의료 진단 대체 아님)</em></div>
+  <div class="lv-plist card">
+    <div class="lv-sec-t"><b>${sc.basicTitle}</b><span>${sc.basicSub}</span></div>
+    ${sc.basic.map((q, i) => `<div class="lv-pitem lv-pitem-3 ${basicAns[i] !== null && basicAns[i] !== undefined ? 'done' : ''}">
+      <span class="lv-pno">${i + 1}</span><p>${q}</p>
+      <div class="lv-popt" role="group" aria-label="${esc(q)}">${sc.basicOpts.map((l, v) => `<button class="lv-po ${basicAns[i] === v ? 'on' : ''}" data-act="lv-social" data-kind="basic" data-i="${i}" data-v="${v}" aria-pressed="${basicAns[i] === v}">${l}</button>`).join('')}</div>
+    </div>`).join('')}
+  </div>
+  <div class="lv-plist card">
+    <div class="lv-sec-t"><b>${sc.extraTitle}</b><span>${sc.extraSub}</span></div>
+    ${sc.extra.map((x, i) => `<div class="lv-pitem lv-pitem-3 ${extraAns[i] !== null && extraAns[i] !== undefined ? 'done' : ''}">
+      <span class="lv-pno">${i + 1}</span><p>${x.q}${x.note ? `<em class="lv-pnote">${x.note}</em>` : ''}</p>
+      <div class="lv-popt" role="group" aria-label="${esc(x.q)}">${sc.extraOpts.map((l, v) => `<button class="lv-po ${extraAns[i] === v ? 'on' : ''}" data-act="lv-social" data-kind="extra" data-i="${i}" data-v="${v}" aria-pressed="${extraAns[i] === v}">${l}</button>`).join('')}</div>
+    </div>`).join('')}
+  </div>
+  <div class="lv-basis card"><b>이 체크의 근거</b><span>${sc.basis} · 의료 진단 대체 아님</span></div>
+  <div class="lv-actions">
+    <button class="btn ghost" data-act="lv-prev">이전 영역</button>
+    <button class="btn primary big" data-act="lv-to-result" ${doneN === totalN ? '' : 'disabled'}>레벨 체크 결과 보기 ${ic('arrow', 'sm')}</button>
+  </div>`;
+}
+function lv4AreaCardHTML(area, rec) {
+  const res = rec || {};
+  const st = area.stages[(res.stage || 2) - 1];
+  const goBtn = (g, cls) => g ? `<button class="btn sm ${cls || ''}" data-act="lv-go" data-kind="${g.kind}" data-subj="${g.subj || ''}" data-play="${g.play || ''}">${g.label}</button>` : '';
+  return `<article class="lv-res card s-${area.id}">
+    <div class="lvr-head">
+      <span class="lv-emoji sm" aria-hidden="true">${area.emoji}</span>
+      <div class="lvr-ht"><span class="badge b-${area.id}">${area.full}</span><b class="lvr-stage">${res.stage || '-'}단계 · ${st.name}</b></div>
+    </div>
+    <p class="lvr-desc">${st.desc}</p>
+    <div class="lvr-play"><span>오늘의 15분 놀이</span><b>${st.play}</b></div>
+    <div class="lvr-btns">${goBtn(st.go, 'primary')}${goBtn(st.go2)}</div>
+    <span class="lvr-basis">근거 · ${area.basis}</span>
+  </article>`;
+}
+function lvSocialCardHTML(social) {
+  const sc = SOCIAL_CHECK; const sv = socialVerdict(social);
+  const tips = sc.tips.map(t => `<li><b>${t.t}</b><span>${t.d}</span>${t.act ? `<button class="btn sm" data-act="lv-go" data-kind="${t.act.kind}" data-subj="" data-play="${t.act.play || ''}">${t.act.label}</button>` : ''}</li>`).join('');
+  return `<article class="lv-res lvs card s-soc">
+    <div class="lvr-head"><span class="lv-emoji sm" aria-hidden="true">${sc.emoji}</span><div class="lvr-ht"><span class="badge b-soc">사회성 · 상호작용</span><b class="lvr-stage">영검(K-DST) 기준 체크</b></div></div>
+    <p class="lvs-notice">${sc.notice}</p>
+    <div class="lvs-grid">
+      <div class="lvs-stat"><span>기본 체크 5항목</span><b>잘 해요 ${sv.good} · 가끔 ${sv.someB} · 아직 어려워요 ${sv.hard}</b></div>
+      <div class="lvs-stat"><span>K-DST 추가 확인 신호 6항목</span><b>자주 그래요 ${sv.freq}개 · 가끔 ${sv.someX}개</b></div>
+    </div>
+    ${sv.consult
+      ? `<div class="lvs-consult"><b>${sc.consultTitle}</b><p>${sc.consultText}</p></div>`
+      : `<div class="lvs-ok"><b>${sc.okTitle}</b><p>${sc.okText}</p></div>`}
+    <div class="lvs-tips"><span class="lvs-tips-t">${sc.tipsTitle}</span><ul>${tips}</ul></div>
+    <span class="lvr-basis">근거 · ${sc.basis} · 의료 진단 대체 아님</span>
+  </article>`;
+}
+function lvResultHTML() {
+  const rec = diag.saved;
+  const child = diag.child;
+  const dateTxt = rec && rec.date ? rec.date.replace(/-/g, '. ') : fmtDot(new Date());
+  return `${diagTop('루루 탐험대 · 레벨 체크 리포트', '', rec ? 'diag-close' : 'diag-finish')}
+  <div class="lv-rep-head card">
+    <img class="lv-rep-img" src="assets/lulu_duo.webp" alt="루루와 아기 사자 친구" width="256" height="186">
+    <div>
+      <span class="lv-kick">${LEARNERS[child]} · ${dateTxt}</span>
+      <h1>${rec ? '레벨 체크 리포트' : '레벨 체크를 마쳤어요!'}</h1>
+      <p>${rec ? '저장된 리포트예요. 언제든 다시 보고 인쇄할 수 있어요.' : '단계별 오늘의 15분 놀이를 추천해 드려요. 마음에 안 들면 학부모 탭에서 언제든 바꿀 수 있어요.'}</p>
+    </div>
+  </div>
+  <div class="lv-notice">${LEVEL_NOTICE}</div>
+  <div class="lv-res-grid">${LEVEL_CHECK.areas.map(a => lv4AreaCardHTML(a, diag.results[a.id])).join('')}</div>
+  ${lvSocialCardHTML(diag.social)}
+  <div class="lv-actions lv-result-actions">
+    <button class="btn" data-act="lv-print">${ic('print', 'sm')} 리포트 인쇄 · PDF 저장</button>
+    ${rec ? `<button class="btn primary big" data-act="diag-close">닫기</button>` : `<button class="btn ghost" data-act="diag-retry">다시 해 볼래</button><button class="btn primary big" data-act="diag-finish">${ic('check', 'sm')} 저장하고 시작하기</button>`}
+  </div>`;
 }
 function diagBegin() {
-  if (!diag) return;
-  stopSpeak();
-  diag.stage = 'quiz'; diag.step = 0; diag.diff = 'mid'; diag.midOk = null; diag.ans = null; diag._q = null; diag._key = ''; diag.spoke = null;
+  if (!diag) return; stopSpeak();
+  diag.stage = 'parent'; diag.areaIdx = 0; diag.answers = {}; diag.parentScores = {}; diag.results = {}; diag.probe = null; diag.spoke = null;
+  diag.social = { basic: [], extra: [] };
   renderDiag();
 }
-function diagAnswer(i) {
-  if (!diag || diag.stage !== 'quiz' || diag.ans) return;
-  const q = diagCur();
-  const ok = !!(q.opts[i] && q.opts[i].ok);
-  diag.ans = { i, ok };
+function lvParentPick(i, v) {
+  if (!diag || diag.stage !== 'parent') return;
+  const area = LEVEL_CHECK.areas[diag.areaIdx];
+  const ans = diag.answers[area.id] || (diag.answers[area.id] = area.parent.map(() => null));
+  ans[i] = v; renderDiag();
+}
+function lvBack() {
+  if (!diag) return; stopSpeak();
+  if (diag.stage === 'social') { diag.areaIdx = LEVEL_CHECK.areas.length - 1; diag.stage = 'areadone'; renderDiag(); return; }
+  if (diag.stage === 'parent') {
+    if (diag.areaIdx > 0) { diag.areaIdx -= 1; diag.probe = null; renderDiag(); return; }
+    diag.stage = 'intro'; renderDiag();
+  }
+}
+function lvToProbe() {
+  if (!diag || diag.stage !== 'parent') return;
+  const area = LEVEL_CHECK.areas[diag.areaIdx];
+  const ans = diag.answers[area.id] || [];
+  if (ans.length < area.parent.length || ans.some(v => v === null || v === undefined)) return;
+  const sum = ans.reduce((a, b) => a + (Number(b) || 0), 0), max = area.parent.length * 2;
+  const s = lv4ParentStage(sum, max);
+  diag.parentScores[area.id] = { sum, max, stage: s };
+  diag.probe = { areaId: area.id, stage: s, startStage: s, count: 0, log: [], answered: null };
+  diag.stage = 'probe'; diag.spoke = null;
+  renderDiag();
+}
+function lvProbePick(i) {
+  if (!diag || diag.stage !== 'probe' || !diag.probe || diag.probe.answered) return;
+  const q = diagCur(); if (!q) return;
+  const ok = Number(i) === q.ans;
+  diag.probe.answered = { i: Number(i), ok };
   sfx(ok ? 'ok' : 'no');
   clearTimeout(autoSpeakTimer);
-  speakSeq([{ t: ok ? '좋아!' : '괜찮아! 다음 거 해 볼까?', lang: 'ko-KR' }]);
+  if (q.type !== 'talk') speakSeq([{ t: ok ? '좋아!' : '괜찮아!', lang: 'ko-KR' }]);
   renderDiag();
   clearTimeout(diagTimer);
-  diagTimer = setTimeout(diagNext, 1150);
+  diagTimer = setTimeout(lvProbeNext, q.type === 'talk' ? 700 : 1150);
 }
-function diagNext() {
-  if (!diag || diag.stage !== 'quiz') return;
-  const subj = DIAG_ORDER[diag.step];
-  const ok = !!(diag.ans && diag.ans.ok);
-  if (diag.diff === 'mid') {
-    diag.midOk = ok;
-    diag.diff = ok ? 'hard' : 'easy';
-    diag.ans = null; diag._q = null; diag._key = '';
-    renderDiag();
-    return;
+function lvProbeNext() {
+  if (!diag || diag.stage !== 'probe' || !diag.probe) return;
+  const p = diag.probe; const st = p.answered; if (!st) return;
+  p.log.push({ stage: p.stage, ok: st.ok });
+  const first = p.log.length === 1;
+  p.answered = null; p.count = (p.count || 0) + 1;
+  if (first) {
+    if (st.ok && p.stage < 4) { p.stage += 1; renderDiag(); return; }
+    if (!st.ok && p.stage > 1) { p.stage -= 1; renderDiag(); return; }
   }
-  let lv = 2;
-  if (diag.midOk && ok) lv = 3;
-  else if (!diag.midOk && !ok) lv = 1;
-  diag.levels[subj] = lv;
-  diag.step += 1;
-  diag.diff = 'mid'; diag.midOk = null; diag.ans = null; diag._q = null; diag._key = '';
-  if (diag.step >= DIAG_ORDER.length) { diag.stage = 'result'; diag.spoke = null; clearTimeout(diagTimer); renderDiag(); return; }
+  const firstOk = p.log[0].ok;
+  const secondOk = p.log.length > 1 ? p.log[1].ok : false;
+  let final;
+  if (firstOk) final = (p.log.length > 1 && secondOk) ? Math.min(4, p.startStage + 1) : p.startStage;
+  else final = Math.max(1, p.startStage - 1);
+  const area = lv4Area(p.areaId);
+  const ps = diag.parentScores[p.areaId] || { sum: 0, max: area.parent.length * 2, stage: p.startStage };
+  diag.results[p.areaId] = { stage: final, startStage: p.startStage, parentSum: ps.sum, parentMax: ps.max, parentStage: ps.stage, probes: p.log.slice() };
+  diag.probe = null; diag.stage = 'areadone';
   renderDiag();
+}
+function lvNextArea() {
+  if (!diag || diag.stage !== 'areadone') return;
+  diag.areaIdx += 1;
+  if (diag.areaIdx < LEVEL_CHECK.areas.length) { diag.stage = 'parent'; diag.probe = null; }
+  else diag.stage = 'social';
+  diag.spoke = null;
+  renderDiag();
+}
+function lvSocialPick(kind, i, v) {
+  if (!diag || diag.stage !== 'social') return;
+  if (kind === 'basic') diag.social.basic[i] = v; else diag.social.extra[i] = v;
+  renderDiag();
+}
+function lvToResult() {
+  if (!diag || diag.stage !== 'social') return;
+  const sv = socialVerdict(diag.social); if (!sv.filled) return;
+  diag.stage = 'result'; diag.spoke = null; renderDiag();
+}
+function lv4Save() {
+  if (!diag) return null;
+  const c = diag.child;
+  const r = diag.results;
+  const map = (id) => LV4_TO_LV[(r[id] && r[id].stage) || 2] || 2;
+  applyDiagLevels(c, { k: map('k'), m: map('m'), e: map('e') });
+  const sv = socialVerdict(diag.social);
+  const rec = { date: todayKey(), at: Date.now(), areas: JSON.parse(JSON.stringify(r)), social: { basic: (diag.social.basic || []).slice(), extra: (diag.social.extra || []).slice(), freq: sv.freq, hard: sv.hard, consult: sv.consult } };
+  LS.set(K4.lv4(c), rec);
+  diag.saved = rec;
+  learner = c; saveLearner(); state.wsAge = null;
+  return rec;
 }
 function diagFinish() {
   if (!diag) return;
-  const c = diag.child;
-  applyDiagLevels(c, diag.levels);
-  learner = c; saveLearner();
+  lv4Save();
   state.tab = 'home';
   hideDiag();
   render();
-  toast('딱 맞는 놀이를 준비했어요');
+  toast(`${LEARNERS[learner]}의 맞춤 놀이를 준비했어요`);
+}
+function lvGo(kind, subj, pk) {
+  if (!diag) return;
+  lv4Save();
+  hideDiag(); state.tab = 'home'; render();
+  if (kind === 'lesson') { startLesson(subj); return; }
+  if (kind === 'story') { const age = subjAgeOf(learner, subj || 'r'); const st = STORIES[age][0]; if (st) startStory(age, st.id); return; }
+  if (kind === 'play') { openPlay(pk || 'creator'); return; }
+  if (kind === 'concepts') { state.conceptFilter = subj || 'all'; setTab('concepts'); return; }
+}
+function lvPrintHTML(child, rec) {
+  const areas = rec.areas || {}; const soc = rec.social || {};
+  const sv = socialVerdict(soc);
+  const rows = LEVEL_CHECK.areas.map(a => {
+    const res = areas[a.id] || {}; const st = a.stages[(res.stage || 2) - 1];
+    return `<tr><th>${a.full}</th><td><b>${res.stage || '-'}단계</b><br>${st.name}</td><td>${st.desc}<br><em>오늘의 15분 놀이: ${st.play}</em></td></tr>`;
+  }).join('');
+  const basicRows = SOCIAL_CHECK.basic.map((q, i) => `<li>${q} — <b>${SOCIAL_CHECK.basicOpts[(soc.basic && soc.basic[i] != null) ? soc.basic[i] : 0] || '-'}</b></li>`).join('');
+  const extraRows = SOCIAL_CHECK.extra.map((x, i) => `<li>${x.q}${x.note ? ` (${x.note})` : ''} — <b>${SOCIAL_CHECK.extraOpts[(soc.extra && soc.extra[i] != null) ? soc.extra[i] : 0] || '-'}</b></li>`).join('');
+  return `<div class="lp-inner">
+    <div class="lp-head">
+      <div class="lp-brand"><span class="lp-logo">15</span><div><b>오늘의 15분 홈스쿨 · 레벨 체크 리포트</b><span>루루 탐험대 · 가정 성장 참고용</span></div></div>
+      <table class="lp-meta"><tr><th>아이</th><td>${LEARNERS[child]}</td><th>날짜</th><td>${(rec.date || todayKey()).replace(/-/g, '. ')}</td></tr></table>
+    </div>
+    <p class="lp-notice">${LEVEL_NOTICE} · 의료 진단·서열화 아님</p>
+    <h2>1. 영역별 단계 (1~4단계)</h2>
+    <table class="lp-table"><thead><tr><th>영역</th><th>결과</th><th>뜻 · 오늘의 15분 놀이</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="lp-basis">근거: 한글 · ${LEVEL_CHECK.areas[0].basis} / 수학 · ${LEVEL_CHECK.areas[1].basis} / 영어 · ${LEVEL_CHECK.areas[2].basis} / 말하기·어휘 · ${LEVEL_CHECK.areas[3].basis}</p>
+    <h2>2. 사회성 · 상호작용 체크 (영검 K-DST 기준)</h2>
+    <p class="lp-soc-notice">${SOCIAL_CHECK.notice} <em>(출처: ${SOCIAL_CHECK.basis} · 의료 진단 대체 아님)</em></p>
+    <h3>${SOCIAL_CHECK.basicTitle}</h3><ul class="lp-list">${basicRows}</ul>
+    <h3>${SOCIAL_CHECK.extraTitle}</h3><ul class="lp-list">${extraRows}</ul>
+    <div class="lp-verdict ${sv.consult ? 'consult' : 'ok'}"><b>${sv.consult ? SOCIAL_CHECK.consultTitle : SOCIAL_CHECK.okTitle}</b><p>${sv.consult ? SOCIAL_CHECK.consultText : SOCIAL_CHECK.okText}</p></div>
+    <h3>${SOCIAL_CHECK.tipsTitle}</h3><ul class="lp-list">${SOCIAL_CHECK.tips.map(t => `<li><b>${t.t}</b> — ${t.d}</li>`).join('')}</ul>
+    <p class="lp-foot">오늘의 15분 홈스쿨 · 루루 탐험대 · 이 리포트는 진단이 아닌 가정 기록용 참고 자료예요.</p>
+  </div>`;
+}
+function printLvReport(child) {
+  const c = child || (diag ? diag.child : learner);
+  const rec = getLv4(c); if (!rec) { toast('먼저 레벨 체크를 해 주세요'); return; }
+  const el = document.getElementById('lvPrint'); if (!el) return;
+  el.innerHTML = lvPrintHTML(c, rec);
+  document.body.classList.add('print-lv');
+  setTimeout(() => {
+    try { window.print(); } catch (e) { /* ignore */ }
+    setTimeout(() => document.body.classList.remove('print-lv'), 800);
+  }, 80);
 }
 
 /* ============================================================
@@ -1647,8 +1954,16 @@ function render() {
   else if (state.tab === 'worksheet') html = renderWorksheet();
   else html = renderSettings();
   view.className = `view view-${state.tab}`;
-  view.innerHTML = html;
+  view.innerHTML = html + (state.tab === 'worksheet' ? '' : appFootHTML());
   if (state.tab === 'worksheet') requestAnimationFrame(fitSheet);
+}
+const REQUEST_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSfN12cm9NZIBbX_GUdQkoscOZNoKCTSST4Qc6pdXvkYqvIqjw/viewform';
+function appFootHTML() {
+  return `<footer class="app-foot no-print" aria-label="만들어 주세요 요청">
+    <span class="foot-lulu" aria-hidden="true"><img src="assets/lulu_duo.webp" alt="" width="256" height="186" loading="lazy"></span>
+    <div class="foot-t"><b>루루 탐험대가 다음에 만들 놀이를 알려 주세요!</b><span>하고 싶은 놀이나 궁금한 점을 짧게 남겨 주시면 만들어 볼게요.</span></div>
+    <a class="req-btn" href="${REQUEST_URL}" target="_blank" rel="noopener noreferrer">💬 이런 거 만들어 주세요!</a>
+  </footer>`;
 }
 function setTab(tab) {
   state.tab = tab;
@@ -1696,8 +2011,6 @@ document.addEventListener('click', (e) => {
   }
   if (act === 'diag-open') { openDiag(learner, false); return; }
   if (act === 'diag-start') { openDiag(el.dataset.child || learner, true); return; }
-  if (act === 'diag-begin') { diagBegin(); return; }
-  if (act === 'diag-opt') { diagAnswer(Number(el.dataset.i)); return; }
   if (act === 'diag-close') { closeDiag(true); return; }
   if (act === 'diag-skip') { closeDiag(true); return; }
   if (act === 'diag-retry') { if (diag) openDiag(diag.child, diag.retake); return; }
@@ -1757,7 +2070,7 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('resize', () => { if (state.tab === 'worksheet') fitSheet(); });
 
 /* 시작 */
-window.__winkBoot = function () { render(); if (!diagDone(learner) && !diagSkipped(learner)) openDiag(learner, false); };
+window.__winkBoot = function () { render(); const done = diagDone(learner) && lv4Done(learner); if (!done && !diagSkipped(learner)) openDiag(learner, false); };
 
 
 /* ============================================================
@@ -2290,6 +2603,14 @@ function playTabs(active) {
   </header>
   <div class="g-tabs" role="tablist">${items.map(([id, label]) => `<button class="c-tab ${active === id ? 'on' : ''}" data-act="open-play" data-play="${id}" role="tab" aria-selected="${active === id}">${label}</button>`).join('')}</div>`;
 }
+function playWhyHTML(kind) {
+  const w = PLAY_WHY[kind]; if (!w) return '';
+  return `<div class="play-why" role="note" aria-label="${w.title}을 넣은 이유">
+    <div class="pw-head"><span class="pw-q">왜 넣었나요?</span><span class="pw-tag">${w.tag}</span></div>
+    <p class="pw-why">${w.why}</p>
+    <span class="pw-src">근거 · ${w.src}</span>
+  </div>`;
+}
 function openPlay(kind) {
   stopSpeak(); stopMic();
   if (kind === 'sudoku') initSudoku(curAge());
@@ -2348,7 +2669,7 @@ function sudokuHTML() {
     const cls = ['sud-cell', isGiven ? 'given' : (v >= 0 ? 'user' : 'empty'), sel ? 'sel' : '', r === 1 ? 'bb' : '', c === 1 ? 'rb' : ''].join(' ');
     cells.push(`<button class="${cls}" data-act="sud-cell" data-r="${r}" data-c="${c}" aria-label="${r + 1}행 ${c + 1}열 ${v >= 0 ? sym[v] : '빈칸'}">${v >= 0 ? `<span class="sud-sym ${p.symType === 'num' ? 'num' : ''}">${sym[v]}</span>` : ''}</button>`);
   }
-  return `${playTabs('sudoku')}
+  return `${playTabs('sudoku')}${playWhyHTML('sudoku')}
   <section class="sud card">
     <div class="sud-top">
       <div class="sud-t"><b>${p.age}세 · ${p.symType === 'num' ? '숫자 스도쿠' : '그림 스도쿠'} · 빈칸 ${p.blanks}개</b><span>가로줄과 세로줄, 2×2 칸에 같은 ${p.symType === 'num' ? '숫자' : '그림'}이 한 번씩만 들어가요.</span></div>
@@ -2422,7 +2743,7 @@ function goHTML() {
       <span>${p.mode === 'puzzle' ? (p.stage < GO_PUZZLES.length - 1 ? '다음 퍼즐에 도전해 볼까요?' : '잡기 퍼즐 3단계를 모두 완성했어요!') : (p.mode === 'duo' ? '한 판 더 어때요?' : '다시 도전해 볼까요?')}</span>
       ${p.mode === 'puzzle' ? `<button class="btn primary big" data-act="go-next">${p.stage < GO_PUZZLES.length - 1 ? '다음 퍼즐' : '처음부터 다시'} ${ic('arrow', 'sm')}</button>` : `<button class="btn primary big" data-act="go-reset">다시 두기</button>`}
     </div>` : '';
-  return `${playTabs('go')}
+  return `${playTabs('go')}${playWhyHTML('go')}
   <section class="go card">
     ${modes}
     ${top}
@@ -2452,7 +2773,7 @@ function chessBoardSVG(p) {
 function chessHTML() {
   const p = play;
   const total = p.collected + p.stars.length;
-  return `${playTabs('chess')}
+  return `${playTabs('chess')}${playWhyHTML('chess')}
   <section class="ch card">
     <div class="ch-top">
       <div class="ch-t"><b>${p.stage + 1} / ${CHESS_PUZZLES.length} · ${p.puzzle.name} ${p.puzzle.glyph}</b><span>${p.puzzle.how} 빛나는 칸으로 별을 모아요. 글을 몰라도 1초면 알 수 있어요!</span></div>
@@ -2480,7 +2801,7 @@ function creatorHTML() {
   else if (c.tab === 'shelf') body = shelfHTML();
   else if (c.tab === 'album') body = c.albumOpen ? albumDetailHTML() : albumHTML();
   else body = c.diaryEdit ? diaryEditorHTML() : diaryHTML();
-  return `${playTabs('creator')}
+  return `${playTabs('creator')}${playWhyHTML('creator')}
   <div class="c-tabs" role="tablist">${tabs.map(([id, label]) => `<button class="c-tab ${c.tab === id ? 'on' : ''}" data-act="c-tab" data-v="${id}" role="tab" aria-selected="${c.tab === id}">${label}</button>`).join('')}</div>
   <div class="c-body">${body}</div>
   <div class="maker-note" id="makerNote" role="status" aria-live="polite"></div>`;
@@ -3085,6 +3406,26 @@ document.addEventListener('click', (e) => {
 function speakerReset() { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && play) { closePlay(); }
+});
+
+/* ============================================================
+   v4 — 레벨 체크 이벤트 (부모 체크 · 확인 놀이 · 사회성 체크 · 리포트)
+   ============================================================ */
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const act = el.dataset.act;
+  if (act === 'lv-begin') { diagBegin(); return; }
+  if (act === 'lv-parent') { lvParentPick(Number(el.dataset.i), Number(el.dataset.v)); return; }
+  if (act === 'lv-prev') { lvBack(); return; }
+  if (act === 'lv-to-probe') { lvToProbe(); return; }
+  if (act === 'lv-probe-opt') { lvProbePick(Number(el.dataset.i)); return; }
+  if (act === 'lv-next-area') { lvNextArea(); return; }
+  if (act === 'lv-social') { lvSocialPick(el.dataset.kind, Number(el.dataset.i), Number(el.dataset.v)); return; }
+  if (act === 'lv-to-result') { lvToResult(); return; }
+  if (act === 'lv-go') { lvGo(el.dataset.kind, el.dataset.subj, el.dataset.play); return; }
+  if (act === 'lv-view') { openLv4Report(el.dataset.child || learner); return; }
+  if (act === 'lv-print') { if (diag && diag.stage === 'result' && !diag.saved) lv4Save(); printLvReport(el.dataset.child || (diag ? diag.child : learner)); return; }
+  if (act === 'lv-quit') { closeDiag(true); return; }
 });
 
 /* 시작 */
